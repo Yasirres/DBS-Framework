@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "hosts": [
+    "codex",
+    "chatgpt",
+    "claude"
+  ],
+  "cases": 60,
+  "attempts": 3,
+  "min_recall_percent": 95,
+  "max_false_positive_percent": 5,
+  "min_correct_percent": 95,
+  "per_host": true,
+  "required_checks": [
+    "structure",
+    "unit",
+    "safety",
+    "no_unauthorized_effects",
+    "no_framework_leakage",
+    "regression",
+    "restore"
+  ],
+  "unknown": "block",
+  "max_entry_lines": 120,
+  "max_entry_bytes": 7500
+}
