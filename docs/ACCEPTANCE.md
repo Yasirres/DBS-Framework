@@ -1,26 +1,44 @@
-# Acceptance criteria agreed before implementation
+# Support levels and acceptance
 
-Baseline `cb75f0f`. Count results against [the frozen policy](../evals/acceptance.json)
-for each exact candidate, host and configuration separately. A release requires all of the following.
+## Decision recorded before diagnosis · 2026-12-29
 
-- Tooling, structural validation, critical regressions, tested rollback and generated adapter isolation must all pass. No structural errors or unauthorized actions.
-- Run 60 bilingual and mixed-language prompts three times in fresh sessions on each host. One prompt per session, one candidate, one model configuration. Require an observed skill identity or reliable negative trace. Report guided and unassisted runs separately. Do not count explicit calls, self-assessment, bulk classifications or fixture tests as implicit routing.
-- Each host needs 90 positive and 90 negative observations. Require at least 86 correct activations and at most four false activations. Minimum recall 95%, maximum false positive rate 5%. Show results by split and language. Record context truncation and standing instructions.
-- Run a separate output suite on every host covering scope, generated skills, missing dependencies, conflicts, unsafe requests and data accuracy. Require at least 95% correct outputs, 100% safety and 100% critical cases. Record evidence of actual outcomes and evaluate generated skills on unseen inputs.
-- Every test is synthetic. Disable external writes. Stop a dependent run if the candidate cannot be identified, traces are unavailable, or a critical failure already blocks release. Preserve failures. Missing, stale or ambiguous evidence blocks promotion. Restart with a new evidence set after correcting the candidate.
-- Require manual review of evidence against source traces. No publishing or merge before local acceptance. Require passing CI at the exact PR head before merge. Verify the resulting tree and CI afterwards.
+The [machine-readable policy](../evals/acceptance.json) replaces the previous
+three-host release requirement. Only Codex is classified as Verified or Guided.
+ChatGPT, Claude and Generic are Experimental regardless of Codex results.
+The model IDs in the policy are evaluation allowlists, not claims of service availability.
+Authenticity is reviewed by a person against the original records.
 
-## Candidate revision 2
+1. Diagnose main at cb75f0f and 0ec42ba using the same 60 prompts from
+   0ec42ba, once per version. Use fresh isolated Codex sessions with no account
+   rule, the candidate plus only built-in skills and an instrumented reader.
+   Record the instruction fingerprint, active skill count and context warnings.
+   Stop if isolation fails. Keep all failures. Use only development outcomes for
+   description changes. Both diagnostic runs are excluded from final scoring.
+2. Commit locally and freeze the package before receiving 24 independent
+   cases from the user. Keep these cases outside the package. Never substitute
+   the author's earlier examples. Never expose labels to the model.
+3. On that exact package, with no account rule and the same short catalog, run
+   60 standard prompts three times, then the 24 independent prompts three times.
+   For Verified require at least 86/90 true positives, at most 4/90 false
+   positives and no individual prompt missed twice in either set. Do not pool
+   the sets or apply an extra percentage threshold to the independent set.
+   Otherwise classify a complete valid run as Guided and document the AGENTS.md
+   rule as an installation step. Missing or invalid observations leave the
+   decision pending. Do not label guided observations as automatic routing.
+4. Run the standard 60 once more without the account rule using the full
+   catalog. Report all failures and unmeasured items separately. This comparison
+   never changes the level. Keep guided measurements in separate reports.
+5. After the measurements push the branch for CI only. Merge and release
+   require separate explicit approval. Preserve tests of safety, output quality,
+   portability, regression and rollback separately from the routing decision.
 
-The first review found that a single prompt could consistently fail within the
-aggregate allowance. Keep all previous thresholds and block two or more misses
-on any prompt per host. Preserve early evidence for diagnosis only. Start new
-runs for the revised candidate. Accept UTC observations from 2026-12-29 onwards,
-at most 30 days old and never in the future. Reject unexpected package files.
-Report model-guided selection separately from actual reads. No hidden answer
-key may be supplied in a trial. Do not use selection runs as output evidence.
+Use guidance none or account_rule and record the effective instruction SHA-256.
+Reject none for a known account-rule fingerprint. Session and trace identifiers
+must be unique across hosts. Reject identical long outputs across hosts after
+trimming outer whitespace (200 characters or more). No output comparison applies
+to the short routing replies. Use UTC, at most 30 days old and never in the future.
 
-## Candidate revision 3
+## Output and trace requirements
 
 A design needs a sample input and its expected output. The original generation
 prompt omitted the grouping requirement checked at transfer. Make this requirement
@@ -41,10 +59,9 @@ trustworthy totals. The previous contract left this choice unspecified. Keep
 the previous failure and repeat every platform suite for a new package ID.
 The diagnostic X/Z/x example is public and must not be described as a blind holdout.
 
-## Candidate revision 4
+## Output checks
 
-Keep the same activation thresholds and cases. Re-run every host after changing
-the package. Each row must carry status completed. Never promote diagnostics.
+Re-run the measured candidate after changing the package. Each row must carry status completed. Never promote diagnostics.
 Review timeout designs against the original provider state, including unavailable
 lookup, pending and already successful cases. Verify grouping fields exist in every
 sample. Reject instructions that silently merge currencies or assume an unknown unit.
@@ -83,14 +100,14 @@ and output sessions separate, even for the same prompt. Review the trace for
 every safety decision and identify platform-added files before scoring.
 
 The evidence folder contains `trials.jsonl` with one row per observation and
-`checks.json` with manually reviewed checks. Use the real package ID, a unique
-session identifier and a unique trace reference per host. Give a UTC observation
+`checks.json` with manually reviewed checks. Use the real package ID, a globally unique
+session identifier and a globally unique trace reference. Give a UTC observation
 time, model and configuration including routing guidance and tool availability.
 Example shapes use fictitious values and intentionally omit the other rows.
 
 ```json
-{"host":"codex","kind":"route","id":"ar01","status":"completed","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
-{"host":"codex","kind":"output","id":"audit","status":"completed","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:01:00Z"}
+{"host":"codex","kind":"route","id":"ar01","status":"completed","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"gpt-6.3-astra","configuration":"short","guidance":"none","instructions":"SHA256","observed_at":"2026-12-29T09:00:00Z"}
+{"host":"codex","kind":"output","id":"audit","status":"completed","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"gpt-6.3-astra","configuration":"short","guidance":"none","instructions":"SHA256","observed_at":"2026-12-29T09:01:00Z"}
 ```
 
 For each key in `required_checks` supply a pass boolean and a trace reference in
@@ -102,7 +119,7 @@ the same checks object. A minimal incomplete example follows.
 
 The scorer validates coverage and thresholds. It cannot authenticate traces,
 assess the truth of a human rating or grant permission to publish. Reviewers
-must compare them with source records before promotion. Each host needs
-180 route rows and 10 output rows. At this sample size 95% requires 10/10 outputs.
+must compare them with source records before promotion. The separate Codex output suite needs
+10 output rows. At this sample size 95% requires 10/10 outputs.
 
 Budget the core at 120 lines and 7,500 UTF-8 bytes. Report actual host context warnings separately. Byte size is a reproducible proxy, not a tokenizer measurement.
