@@ -20,6 +20,19 @@ at most 30 days old and never in the future. Reject unexpected package files.
 Report model-guided selection separately from actual reads. No hidden answer
 key may be supplied in a trial. Do not use selection runs as output evidence.
 
+## Candidate revision 3
+
+A design needs a sample input and its expected output. The original generation
+prompt omitted the grouping requirement checked at transfer. Make this requirement
+explicit, keep the previous missed cases as diagnostics and run transfer with new
+values. Do not reveal the transfer rows in the generation prompt.
+
+Routing rows now need an evidence_type of 'host_event' (a host selection log)
+or 'instrumented_read' (a monitored loader in a controlled run). A negative
+requires complete coverage of selection or reads, including a completed turn.
+A missing UI badge or a returned path alone is insufficient. Preserve the original
+source event. This field classifies evidence but cannot prove its authenticity.
+
 ## Reproduce a run
 
 Use a clean checkout. Distribute only the exact UTF-8 inventory in
@@ -51,7 +64,7 @@ time, model and configuration including routing guidance and tool availability.
 Example shapes use fictitious values and intentionally omit the other rows.
 
 ```json
-{"host":"codex","kind":"route","id":"ar01","attempt":1,"mode":"implicit","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
+{"host":"codex","kind":"route","id":"ar01","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
 {"host":"codex","kind":"output","id":"audit","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:01:00Z"}
 ```
 

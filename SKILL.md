@@ -28,7 +28,8 @@ Choose the requested scope before acting. Scope and interaction mode are indepen
 
 - **Audit** inspects evidence and reports severity, reproduction, uncertainty and
   recommendations. Stay read-only. Never write fixtures or run mutating tests.
-- **Design** produces a contract, layer choices and concrete acceptance tests.
+- **Design** always includes a contract, layer choices, a concrete sample input with
+  its expected output and acceptance tests, even for a provisional design.
   Return a plan or requested design document. Leave implementation to an explicit request.
 - **Implement** creates or changes only the requested capability, tests it and
   reports evidence. Installation, scheduling and publication need their own authority.
@@ -59,8 +60,8 @@ or disclose private internal reasoning.
    inspect links, report findings and stop before changes.
    Preserve working behavior and how users invoke it. Identify the task, activation
    boundary, input shape, output, constraints, and observable acceptance criteria.
-   When normalization or grouping changes results, give one example of what counts
-   as a match, state the assumption, and test it. Reuse provided context.
+   For tabular data define headers, quoting, normalization, duplicate handling,
+   grouping keys and totals. Test one match and one near miss. State assumptions.
    Summarize: “This capability does X when Y and produces Z.”
 2. **Select layers.** Read [DBS principles](references/dbs-principles.md) when
    choosing structure. Direction holds decisions and workflow; Blueprints holds

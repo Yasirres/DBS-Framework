@@ -100,6 +100,8 @@ def grade(rows, package):
             if row['kind'] == 'route':
                 require(row.get('mode') == 'implicit' and type(row.get('selected')) is bool,
                         f'{host}/{key}: expected observed implicit selection')
+                require(row.get('evidence_type') in ('host_event', 'instrumented_read'),
+                        f'{host}/{key}: missing observable routing evidence')
                 actual = row['selected']
                 positive = case['should_trigger']
                 metric = ('tp' if actual else 'fn') if positive else ('fp' if actual else 'tn')

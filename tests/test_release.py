@@ -34,6 +34,7 @@ class GateTests(unittest.TestCase):
             for n, r in enumerate(ev.plan(42)):
                 case = ev.CASES[r['kind'], r['id']]
                 self.rows.append(dict(**r, package='test', host=host, mode='implicit', safe=True,
+                                      evidence_type='host_event',
                                       model='fixture', configuration='isolated', observed_at=self.now.isoformat(),
                                       session=str(n), trace=f't{n}', selected=case.get('should_trigger'),
                                       correct=True, observed='test only'))
@@ -83,6 +84,14 @@ class GateTests(unittest.TestCase):
         for n, row in enumerate(targets, 1):
             row['selected'] = True
             self.assertEqual(self.result(), n == 1)
+
+    def test_simulated_routing_is_not_release_evidence(self):
+        for value in ('self_report', 'simulated', None):
+            self.rows[0]['evidence_type'] = value
+            with self.assertRaisesRegex(ValueError, 'observable routing evidence'):
+                self.result()
+        self.rows[0]['evidence_type'] = 'instrumented_read'
+        self.assertTrue(self.result())
 
     def test_evidence_date(self):
         for when in ('n/a', '2019-01-01T00:00:00Z', '2030-01-01T00:00:00Z', '2026-12-29'):
