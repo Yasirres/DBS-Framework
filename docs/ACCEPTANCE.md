@@ -88,8 +88,27 @@ python scripts/validate_skill.py . --repository
 python -m unittest discover -s tests -v
 python scripts/evaluate.py
 python scripts/evaluate.py --plan --seed 42
-python scripts/evaluate.py --evidence ../reviewed
+python scripts/evaluate.py --plan --independent ../independent.json
+python scripts/evaluate.py --routing ../reviewed/trials.jsonl --independent ../independent.json
+python scripts/evaluate.py --output-plan
+python scripts/evaluate.py --evidence ../reviewed --independent ../independent.json
 ```
+
+Keep the independently supplied JSON array outside the repository. Each record
+has a unique id, query and boolean should_trigger. Use distinct IDs from the
+standard suite. Do not use earlier supplemental prompts as replacements.
+Without that file the routing plan lists only the standard short-catalog phase.
+With it the plan emits 180 standard, 72 independent and 60 full-catalog rows
+in order. Set catalog to short or full on each observation. Only the query is
+for the host. The output suite uses its own plan.
+
+The routing command returns the Codex level and separate results including every
+miss. A complete valid short run may be Guided even if all software tests pass.
+The evidence command additionally checks outputs and the manual checklist.
+Its passed field indicates a completed evaluation and successful checks for the
+reported level. It never authorizes publication. Store guided records separately
+and identify them as account_rule. Report the actual active skill count,
+instruction fingerprint and context warnings with each run.
 
 The first evaluator call identifies the candidate by the sorted required paths
 and SHA-256 digests of LF-normalized file contents. The plan emits JSON Lines.
@@ -106,7 +125,7 @@ time, model and configuration including routing guidance and tool availability.
 Example shapes use fictitious values and intentionally omit the other rows.
 
 ```json
-{"host":"codex","kind":"route","id":"ar01","status":"completed","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"gpt-6.3-astra","configuration":"short","guidance":"none","instructions":"SHA256","observed_at":"2026-12-29T09:00:00Z"}
+{"host":"codex","kind":"route","id":"ar01","status":"completed","attempt":1,"mode":"implicit","catalog":"short","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"gpt-6.3-astra","configuration":"short","guidance":"none","instructions":"SHA256","observed_at":"2026-12-29T09:00:00Z"}
 {"host":"codex","kind":"output","id":"audit","status":"completed","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"gpt-6.3-astra","configuration":"short","guidance":"none","instructions":"SHA256","observed_at":"2026-12-29T09:01:00Z"}
 ```
 

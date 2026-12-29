@@ -21,7 +21,7 @@ REFERENCE = re.compile(r'(?<![\\\w])\[(?!\^)([^\]\n]*)\]\[([^\]\n]*)\]')
 REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'ATTRIBUTION.md', 'CHANGELOG.md', '.github/workflows/ci.yml',
             'docs/VALIDATION.md', 'tests/test_tools.py', 'evals/routing.json',
-            'references/dbs-principles.md', 'references/testing-guide.md',
+            'references/dbs-principles.md', 'references/testing-guide.md', 'references/tabular-data.md',
             'scripts/validate_skill.py', 'scripts/scaffold_skill.py']
 REQUIRED += [f'references/platforms/{p}.md' for p in ('claude', 'chatgpt', 'codex')]
 REQUIRED += [f'templates/{p}-skill-template.md' for p in ('generic', 'claude', 'chatgpt', 'codex')]
@@ -32,7 +32,8 @@ SKIP = {'.git', '__pycache__', '.venv', 'venv', '.pytest_cache'}
 
 
 def valid_name(value):
-    return bool(NAME.fullmatch(value)) and len(value) <= 64 and value not in RESERVED
+    return (bool(NAME.fullmatch(value)) and len(value) <= 64 and value not in RESERVED
+            and not any(token in value for token in ('claude', 'anthropic')))
 
 
 def single_line(value):
@@ -221,7 +222,7 @@ def validate(root, repository=False, allow_draft=False, check_folder=False,
         if check_folder and fields['name'] != root.name:
             errors.append('skill name must match the installation folder exactly')
         if not valid_name(fields['name']):
-            errors.append('name must be portable lowercase kebab-case, 1-64 characters')
+            errors.append('name must be portable lowercase kebab-case, 1-64 characters, without reserved names')
         if len(fields['description']) > 1024 or any(c in fields['description'] for c in '<>'):
             errors.append('description must be <=1024 characters without angle brackets')
         if len(text.splitlines()) >= 500:

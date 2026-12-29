@@ -29,6 +29,7 @@ def require(condition, message):
 
 def quantity_reference(source):
     """Strict oracle for the item,qty fixture. Never evaluate untrusted programs."""
+    source = source.removeprefix('\ufeff').rstrip('\r\n')
     reader = csv.reader(io.StringIO(source, newline=''), strict=True)
     require(next(reader, None) == ['item', 'qty'], 'wrong CSV header')
     groups, rejected = {}, []

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Separate Codex support levels from experimental adapters and full-catalog diagnostics.
+- Reject cross-host trace and long-output reuse, contradictory account guidance
+  and models outside the documented per-host allowlists.
+- Consolidate reserved names and move tabular rules into a task-specific reference.
+- Accept a leading BOM and trailing empty CSV lines.
+
 - Clarify reusable review, rollback, quoted requests and unknown external outcomes.
 - Require a completed trial and independent CSV checks bound to the generated entrypoint.
 - Keep benchmark data separate from generated task instructions.

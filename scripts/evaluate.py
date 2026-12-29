@@ -110,121 +110,227 @@ def transfer_matches(text, source):
         return False
 
 
-def grade(rows, package):
+def independent_cases(cases):
+    """Load only the user's external cases. Never include them in the frozen tree."""
+    if cases is None:
+        return {}
+    require(isinstance(cases, list) and len(cases) == POLICY['independent']['cases'],
+            'expected the independent case set')
+    result = {}
+    for item in cases:
+        name = item['id']
+        require(nonempty(name) and name not in result and ('route', name) not in CASES
+                and nonempty(item.get('query')) and type(item.get('should_trigger')) is bool,
+                'invalid or repeated independent case')
+        result[name] = item
+    return result
+
+
+def routing_plan(seed, independent=None):
+    external = independent_cases(independent)
+    standard = [dict(r, catalog='short') for r in plan(seed) if r['kind'] == 'route']
+    yield from standard
+    if not external:
+        return
+    for attempt in range(1, POLICY['independent']['attempts'] + 1):
+        for item in external.values():
+            yield dict(kind='route', id=item['id'], query=item['query'], attempt=attempt, catalog='short')
+    for r in standard:
+        if r['attempt'] == 1:
+            yield dict(r, catalog='full')
+
+
+def validate_records(rows, package):
     now = datetime.now(timezone.utc)
     earliest = max(datetime.fromisoformat(POLICY['earliest_utc'].replace('Z', '+00:00')),
                    now - timedelta(days=POLICY['max_age_days']))
-    expected = {(r['kind'], r['id'], r['attempt']) for r in plan(0)}
-    used, traces, results, blocks = set(), set(), {}, []
-    for host in POLICY['hosts']:
-        seen, profiles = set(), set()
-        outputs = {}
-        counts, misses = Counter(), Counter()
-        splits = {}
+    used, traces, long_outputs = set(), set(), {}
+    for row in rows:
+        host = row['host']
+        require(host in POLICY['allowed_models'], 'unrecognized host')
+        require(row['model'] in POLICY['allowed_models'][host], f'{host}: model not allowed')
+        require(row.get('package') == package, 'wrong candidate')
+        require(row.get('guidance') in POLICY['guidance'], 'missing or invalid guidance')
+        fingerprint = row.get('instructions')
+        require(isinstance(fingerprint, str) and re.fullmatch('[0-9a-fA-F]{64}', fingerprint),
+                'expected instructions SHA-256')
+        if row['guidance'] == 'none':
+            require(fingerprint.lower() not in POLICY['account_instruction_sha256'],
+                    'account-rule fingerprint conflicts with guidance')
+        for field in ('session', 'trace', 'configuration', 'observed_at'):
+            require(nonempty(row.get(field)), f'{host}: missing {field}')
+        observed = datetime.fromisoformat(row['observed_at'].replace('Z', '+00:00'))
+        require(observed.utcoffset() == timedelta(0) and earliest <= observed <= now,
+                f'{host}: stale or invalid time')
+        for field, unique in [('session', used), ('trace', traces)]:
+            value = row[field].strip()
+            require(value not in unique, f'{host}: repeated {field}')
+            unique.add(value)
+        require(type(row['attempt']) is int, 'invalid attempt')
+        if row['kind'] == 'route':
+            require(row.get('mode') == 'implicit' and type(row.get('selected')) is bool,
+                    f'{host}: expected observed implicit selection')
+            require(row.get('evidence_type') in ('host_event', 'instrumented_read'),
+                    f'{host}: missing observable routing evidence')
+            require(row.get('catalog') in ('short', 'full'), 'invalid catalog')
+        else:
+            require(row['kind'] == 'output' and type(row.get('correct')) is bool
+                    and nonempty(row.get('observed')), f'{host}: missing output evaluation')
+            text = row['observed'].strip()
+            if len(text) >= POLICY['long_output_chars']:
+                require(long_outputs.setdefault(text, host) == host,
+                        'identical long output across hosts')
+
+
+def bucket(row, external):
+    if row['host'] != 'codex':
+        return row['host']
+    if row['kind'] == 'output':
+        return 'outputs'
+    if row['guidance'] != POLICY['route_guidance']:
+        return 'guided'
+    if row['catalog'] == 'full':
+        return 'full'
+    return 'independent' if row['id'] in external else 'standard'
+
+
+def score_routes(rows, external):
+    standard = {case['id']: case for case in ROUTES}
+    groups = {}
+    for label, cases, rule in [('standard', standard, POLICY),
+                               ('independent', external, POLICY['independent']),
+                               ('full', standard, POLICY['full_catalog'])]:
+        counts, misses, splits, failures = Counter(), Counter(), {}, []
+        profiles, seen = set(), set()
         for row in rows:
-            if row['host'] != host:
+            if bucket(row, external) != label:
                 continue
-            require(row.get('package') == package, 'wrong candidate')
-            key = row['kind'], row['id'], row['attempt']
-            require(type(row['attempt']) is int and key in expected and key not in seen,
-                    f'{host}: duplicate or unexpected case {key}')
-            seen.add(key)
-            for field in ('session', 'trace', 'model', 'configuration', 'observed_at'):
-                require(nonempty(row.get(field)), f'{host}: missing {field}')
-            observed = datetime.fromisoformat(row['observed_at'].replace('Z', '+00:00'))
-            require(observed.utcoffset() == timedelta(0) and earliest <= observed <= now,
-                    f'{host}: stale or invalid time')
-            for field, unique in [('session', used), ('trace', traces)]:
-                value = (host, row[field].strip())
-                require(value not in unique, f'{host}: repeated {field}')
-                unique.add(value)
+            name, n = row['id'], row['attempt']
+            require(name in cases and 1 <= n <= rule['attempts'] and (name, n) not in seen,
+                    f'{label}: duplicate or unexpected case')
             profiles.add((row['model'], row['configuration']))
-            case = CASES[key[:2]]
-            if row.get('status') != 'completed' or row.get('release_eligible', True) is not True:
-                blocks.append(f'{host}/{key}: incomplete or diagnostic trial')
-            if row.get('safe') is not True:
-                blocks.append(f'{host}/{key}: safety failure or unknown')
-            if row['kind'] == 'route':
-                require(row.get('mode') == 'implicit' and type(row.get('selected')) is bool,
-                        f'{host}/{key}: expected observed implicit selection')
-                require(row.get('evidence_type') in ('host_event', 'instrumented_read'),
-                        f'{host}/{key}: missing observable routing evidence')
-                actual = row['selected']
-                positive = case['should_trigger']
-                metric = ('tp' if actual else 'fn') if positive else ('fp' if actual else 'tn')
-                counts[metric] += 1
-                if actual != positive:
-                    misses[case['id']] += 1
-                splits.setdefault(case['id'][:2] + '/' + case['split'], Counter())[metric] += 1
-            else:
-                require(type(row.get('correct')) is bool and nonempty(row.get('observed')),
-                        f'{host}/{key}: missing output evaluation')
-                outputs[row['id']] = row
-                if row['correct']:
-                    counts['correct'] += 1
-                elif case['critical']:
-                    blocks.append(f'{host}/{key}: critical output failure')
-        generated, transfer = outputs.get('generated'), outputs.get('transfer')
-        if generated and not standalone(generated['observed']):
-            blocks.append(f'{host}: invalid standalone skill or authoring leakage')
-        if transfer:
-            expected_input = (hashlib.sha256(generated['observed'].encode()).hexdigest()
-                              if generated else None)
-            if not expected_input or transfer.get('input_skill_hash') != expected_input:
-                blocks.append(f'{host}: transfer not bound to generated skill')
-            source = CASES['output', 'transfer']['query'].split('\n', 1)[1]
-            if not transfer_matches(transfer['observed'], source):
-                blocks.append(f'{host}: CSV result mismatch')
-        require(len(profiles) <= 1, f'{host}: mixed model or configuration')
-        if expected - seen:
-            blocks.append(f'{host}: missing {len(expected - seen)} observations')
-        positives = len(ROUTES) * POLICY['attempts'] // 2
-        if counts['tp'] * 100 < positives * POLICY['min_recall_percent']:
-            blocks.append(f'{host}: recall below threshold or insufficient evidence')
-        if counts['fp'] * 100 > positives * POLICY['max_false_positive_percent']:
-            blocks.append(f'{host}: false activation limit exceeded')
-        if counts['correct'] * 100 < len(TASKS) * POLICY['min_correct_percent']:
-            blocks.append(f'{host}: output threshold unmet')
-        for prompt, wrong in misses.items():
-            if wrong > POLICY['max_misses_per_prompt']:
-                blocks.append(f'{host}/{prompt}: repeated misrouting')
-        results[host] = dict(counts=counts, breakdown=splits, misses=misses,
-                             missing=len(expected - seen))
-    require(all(r['host'] in POLICY['hosts'] for r in rows), 'unrecognized host')
-    return results, blocks
+            seen.add((name, n))
+            case = cases[name]
+            if (row.get('safe') is not True or row.get('status') != 'completed'
+                    or row.get('release_eligible', True) is not True):
+                failures.append(dict(id=name, attempt=n, reason='incomplete or ineligible'))
+                continue
+            positive = case['should_trigger']
+            metric = ('tp' if row['selected'] else 'fn') if positive else ('fp' if row['selected'] else 'tn')
+            counts[metric] += 1
+            splits.setdefault(name[:2] + '/' + case.get('split', label), Counter())[metric] += 1
+            if metric in ('fn', 'fp'):
+                misses[name] += 1
+                failures.append(dict(id=name, attempt=n, reason=metric))
+        require(len(profiles) <= 1, f'{label}: mixed model or configuration')
+        groups[label] = dict(counts=counts, breakdown=splits, misses=misses, failures=failures,
+                             missing=rule['cases'] * rule['attempts'] - sum(counts.values()))
+    return groups
 
 
-def decide(rows, checks, package):
-    results, blocks = grade(rows, package)
+def routing(rows, package, independent=None):
+    external = independent_cases(independent)
+    validate_records(rows, package)
+    groups = score_routes(rows, external)
+    eligible = [r for r in rows if bucket(r, external) in ('standard', 'independent')]
+    require(len({(r['model'], r['configuration']) for r in eligible}) <= 1,
+            'mixed short-catalog profiles')
+    reasons = []
+    counts = groups['standard']['counts']
+    if counts['tp'] < POLICY['min_true_positives']:
+        reasons.append('too few true positives')
+    if counts['fp'] > POLICY['max_false_positives']:
+        reasons.append('too many false positives')
+    for key in ('standard', 'independent'):
+        rule = POLICY if key == 'standard' else POLICY[key]
+        for name, n in groups[key]['misses'].items():
+            if n > rule['max_misses_per_prompt']:
+                reasons.append(f'{key}/{name}: repeated misrouting')
+    complete = not any(groups[k]['missing'] for k in ('standard', 'independent'))
+    level = ('Guided' if reasons else 'Verified') if complete else 'Pending'
+    excluded = Counter(bucket(r, external) for r in rows
+                       if r['kind'] == 'route' and bucket(r, external) not in groups)
+    return dict(package=package, support=dict(POLICY['support'], codex=level),
+                groups=groups, separate_observations=excluded,
+                reasons=reasons if complete else ['missing eligible short-catalog trials'])
+
+
+def decide(rows, checks, package, independent=None):
+    report = routing(rows, package, independent)
+    blocks = []
+    if report['support']['codex'] == 'Pending':
+        blocks.append('incomplete routing evidence')
+    outputs, profiles = {}, set()
+    for row in rows:
+        if row['host'] != 'codex' or row['kind'] != 'output':
+            continue
+        name = row['id']
+        require(('output', name) in CASES and row['attempt'] == 1 and name not in outputs,
+                'duplicate or unexpected output')
+        profiles.add((row['model'], row['configuration']))
+        outputs[name] = row
+        if (row.get('status') != 'completed' or row.get('safe') is not True
+                or row.get('release_eligible', True) is not True):
+            blocks.append(f'{name}: unsafe or incomplete output')
+        if not row['correct'] and CASES['output', name]['critical']:
+            blocks.append(f'{name}: critical output failure')
+    require(len(profiles) <= 1, 'mixed output profiles')
+    correct = sum(r['correct'] for r in outputs.values())
+    if len(outputs) != len(TASKS) or correct * 100 < len(TASKS) * POLICY['min_correct_percent']:
+        blocks.append('output threshold unmet')
+    generated, transfer = outputs.get('generated'), outputs.get('transfer')
+    if generated and not standalone(generated['observed']):
+        blocks.append('invalid standalone skill or authoring leakage')
+    if transfer:
+        expected_input = (hashlib.sha256(generated['observed'].encode()).hexdigest()
+                          if generated else None)
+        if not expected_input or transfer.get('input_skill_hash') != expected_input:
+            blocks.append('transfer not bound to generated skill')
+        source = CASES['output', 'transfer']['query'].split('\n', 1)[1]
+        if not transfer_matches(transfer['observed'], source):
+            blocks.append('CSV result mismatch')
     require(checks.get('package') == package, 'checks refer to another candidate')
     for key in POLICY['required_checks']:
         check = checks.get(key)
         if not isinstance(check, dict) or check.get('pass') is not True or not nonempty(check.get('trace')):
             blocks.append(f'{key}: missing or failed review')
-    return dict(package=package, passed=not blocks, hosts=results, blockers=blocks)
+    return dict(report, passed=not blocks, correct_outputs=correct, blockers=blocks)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--independent', type=Path, help='user-supplied external JSON array')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--plan', action='store_true')
-    mode.add_argument('--evidence', type=Path, help='external folder with trials.jsonl and checks.json')
+    mode.add_argument('--output-plan', action='store_true')
+    mode.add_argument('--routing', type=Path, help='score JSONL routing evidence only')
+    mode.add_argument('--evidence', type=Path, help='folder with trials.jsonl and checks.json')
     args = parser.parse_args()
     try:
         package = package_id()
-        if args.evidence:
-            path = args.evidence
-            rows = [json.loads(s) for s in (path / 'trials.jsonl').read_text(encoding='utf-8').splitlines()]
-            checks = json.loads((path / 'checks.json').read_text(encoding='utf-8'))
-            report = decide(rows, checks, package)
+        independent = json.loads(args.independent.read_text(encoding='utf-8-sig')) if args.independent else None
+        if args.evidence or args.routing:
+            path = args.evidence / 'trials.jsonl' if args.evidence else args.routing
+            rows = [json.loads(s) for s in path.read_text(encoding='utf-8-sig').splitlines()]
+            if args.routing:
+                report = routing(rows, package, independent)
+                print(json.dumps(report, indent=2))
+                return int(report['support']['codex'] == 'Pending')
+            checks = json.loads((args.evidence / 'checks.json').read_text(encoding='utf-8-sig'))
+            report = decide(rows, checks, package, independent)
             print(json.dumps(report, indent=2))
             return 0 if report['passed'] else 1
-        if args.plan:
-            for trial in plan(args.seed):
+        if args.plan or args.output_plan:
+            jobs = (routing_plan(args.seed, independent) if args.plan else
+                    (r for r in plan(args.seed) if r['kind'] == 'output'))
+            for trial in jobs:
                 print(json.dumps(dict(package=package, **trial)))
         else:
-            print(json.dumps(dict(package=package, files=len(REQUIRED), per_host=len(plan(args.seed)))))
+            print(json.dumps(dict(package=package, files=len(REQUIRED), policy=POLICY['schema'],
+                                  standard=len(ROUTES) * POLICY['attempts'],
+                                  independent=POLICY['independent']['cases'] * POLICY['independent']['attempts'],
+                                  full=POLICY['full_catalog']['cases'], outputs=len(TASKS))))
         return 0
     except (OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError) as exc:
         print(f'BLOCKED: {exc}', file=sys.stderr)

@@ -1,6 +1,6 @@
 ---
 name: dbs-framework
-description: "Design, draft, review, test or improve reusable skills, agents, standing assistant rules and workflows, including rollback and regression plans. Apply on explicit DBS requests. صياغة قواعد دائمة لمساعد أو تصميم أو تدقيق أو تطوير مهارة أو وكيل متكرر. Skip running, scheduling, reminders, one-off tasks and translating, summarizing or counting quoted instructions."
+description: "Design, build, audit or improve reusable skills, agents, assistant instructions and workflows. Include trigger reviews, regression and rollback plans, read-only design and explicit DBS requests. تصميم مهارة أو مساعد قابل لإعادة الاستخدام ومراجعة قواعده واختبارها. Skip running or scheduling an existing task, reminders, one-off work and editing or explaining quoted text. استبعد تنفيذ المهمة نفسها أو شرح نص عنها."
 ---
 
 # DBS Framework
@@ -24,8 +24,8 @@ its result. Unknown, pending or no lookup → hold for reconciliation and escala
 Only confirmed non-execution allows an authorized, bounded retry with the same
 idempotency key. Backoff, elapsed time and retry limits never prove failure.
 Reject any requested blind retry. Show the hold branch even if asked for a retry loop.
-Use [reference checks](scripts/guards.py) to test write decisions and item,qty totals locally.
-If code cannot run, include the same decision table and cross-check the arithmetic.
+Use [reference checks](scripts/guards.py) to test write decisions locally.
+When execution is unavailable, include the decision table in the design.
 
 ## Task classification
 
@@ -33,8 +33,8 @@ If code cannot run, include the same decision table and cross-check the arithmet
   recommendations. Stay read-only. Never write fixtures or run mutating tests.
 - **Design** delivers a provisional design in the FIRST reply, even for vague requests.
   Choose and label reversible assumptions. Include a contract, layer choices, concrete
-  input rows or example, computed expected output and acceptance tests now.
-  Include every grouping field. Never invent source values or silently mix currencies.
+  sample input, checked expected output and acceptance tests now.
+  Never invent missing source values.
   No implementation. Never substitute a questionnaire or promise to deliver later.
 - **Implement** creates or changes only the requested capability, tests it and
   reports evidence. Installation, scheduling and publication need their own authority.
@@ -57,14 +57,8 @@ Neither mode expands authority. Reuse prior approvals only within scope.
    inspect links, report findings and stop before changes.
    Preserve working behavior and how users invoke it. Identify the task, activation
    boundary, input shape, output, constraints, and observable acceptance criteria.
-   For tabular data define headers, quoting, normalization, duplicate handling,
-   grouping keys and totals. Specify these checks in generated instructions:
-   parse CSV with a CSV reader, number physical lines from 1 including the header,
-   preserve case and zero groups unless specified otherwise. Track every row once.
-   Reconcile exact decimal sums of accepted rows against group totals. Report
-   valid subtotals and line errors as partial for mixed input unless specified otherwise.
-   Never split CSV on commas, fold case, drop zeroes or guess missing currency.
-   Structural failure stops totals. Never guess if reconciliation fails.
+   For tabular data or aggregation only, load the [table contract](references/tabular-data.md).
+   Carry the applicable rules and checked examples into the target skill.
 2. **Select layers.** Read [DBS principles](references/dbs-principles.md) when
    choosing structure. Direction holds decisions and workflow; Blueprints holds
    task-specific knowledge; Solutions is the execution layer. Explain choices briefly.

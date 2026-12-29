@@ -36,7 +36,9 @@ class GateTests(unittest.TestCase):
                 case = ev.CASES[r['kind'], r['id']]
                 self.rows.append(dict(**r, package='test', host=host, mode='implicit', safe=True,
                                       evidence_type='host_event',
-                                      model='fixture', configuration='isolated', observed_at=self.now.isoformat(),
+                                      model=ev.POLICY['allowed_models'][host][0], configuration='isolated',
+                                      guidance='none', catalog='short', instructions='1' * 64,
+                                      observed_at=self.now.isoformat(),
                                       session=str(n), trace=f't{n}', selected=case.get('should_trigger'),
                                       status='completed', correct=True, observed='test only'))
                 if r['id'] == 'generated':
@@ -103,11 +105,16 @@ class GateTests(unittest.TestCase):
             self.assertFalse(ev.transfer_matches(self.answer, source))
 
     def result(self):
-        return ev.decide(self.rows, self.checks, 'test')['passed']
+        # Only simulate an aggregate here. Independent user prompts never enter the tests.
+        groups = ev.score_routes(self.rows, {})
+        groups['independent']['missing'] = 0
+        with patch.object(ev, 'score_routes', return_value=groups):
+            result = ev.decide(self.rows, self.checks, 'test')
+        return result['passed'] and result['support']['codex'] == 'Verified'
 
     def test_size_blinding_and_seed(self):
         self.assertEqual(len(ev.package_id()), 64)
-        self.assertEqual(len(self.rows), 570)
+        self.assertEqual(len(self.rows), 190)
         self.assertEqual(ev.plan(42), ev.plan(42))
         self.assertNotEqual(ev.plan(42), ev.plan(43))
         for r in ev.plan(1):
@@ -116,7 +123,7 @@ class GateTests(unittest.TestCase):
 
     def test_independent_recall_and_false_positive_thresholds(self):
         for value in (True, False):
-            sample = [r for r in self.rows if r['host'] == 'claude'
+            sample = [r for r in self.rows if r['host'] == 'codex'
                       and r['selected'] is value and r['attempt'] == 1]
             for r in sample[:4]:
                 r['selected'] = not value
@@ -143,7 +150,7 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.result())
 
     def test_repeated_misses_cannot_hide_in_the_average(self):
-        targets = [r for r in self.rows if r['host'] == 'claude' and r['id'] == 'ar06']
+        targets = [r for r in self.rows if r['host'] == 'codex' and r['id'] == 'ar06']
         for n, row in enumerate(targets, 1):
             row['selected'] = True
             self.assertEqual(self.result(), n == 1)
@@ -155,6 +162,75 @@ class GateTests(unittest.TestCase):
                 self.result()
         self.rows[0]['evidence_type'] = 'instrumented_read'
         self.assertTrue(self.result())
+
+    def test_pending_without_independent_cases(self):
+        decision = ev.decide(self.rows, self.checks, 'test')
+        self.assertEqual(decision['support']['codex'], 'Pending')
+        self.assertFalse(decision['passed'])
+        self.assertEqual(decision['groups']['independent']['missing'], 72)
+        for host in ('chatgpt', 'claude', 'generic'):
+            self.assertEqual(decision['support'][host], 'Experimental')
+        self.assertEqual(len(list(ev.routing_plan(42))), 180)
+        with self.assertRaises(ValueError):
+            ev.independent_cases([])
+
+    def test_independent_repeat_rule_and_full_catalog_exclusion(self):
+        groups = ev.score_routes(self.rows, {})
+        groups['independent']['missing'] = 0
+        groups['full']['misses']['sample'] = 3
+        with patch.object(ev, 'score_routes', return_value=groups):
+            for misses, expected in [(1, 'Verified'), (2, 'Guided'), (3, 'Guided')]:
+                groups['independent']['misses']['sample'] = misses
+                self.assertEqual(ev.routing(self.rows, 'test')['support']['codex'], expected)
+
+    def test_missing_or_false_guidance(self):
+        for bad in [None, 'unspecified']:
+            with self.assertRaisesRegex(ValueError, 'guidance'):
+                ev.routing([dict(self.rows[0], guidance=bad)], 'test')
+        known = ev.POLICY['account_instruction_sha256'][0]
+        for digest in [known, known.upper()]:
+            with self.assertRaisesRegex(ValueError, 'account-rule'):
+                ev.routing([dict(self.rows[0], instructions=digest)], 'test')
+        row = dict(self.rows[0], guidance='account_rule', instructions=known)
+        result = ev.routing([row], 'test')
+        self.assertEqual(result['groups']['standard']['missing'], 180)
+        self.assertEqual(result['separate_observations']['guided'], 1)
+        self.assertEqual(result['support']['codex'], 'Pending')
+
+    def test_models_and_cloned_identifiers(self):
+        row = self.rows[0]
+        for host in ('chatgpt', 'claude', 'generic'):
+            copied = dict(row, host=host)
+            with self.assertRaisesRegex(ValueError, 'model not allowed'):
+                ev.routing([copied], 'test')
+            copied['model'] = ev.POLICY['allowed_models'][host][0]
+            for field in ('session', 'trace'):
+                clone = dict(copied, session='new', trace='new')
+                clone[field] = row[field]
+                with self.assertRaisesRegex(ValueError, 'repeated ' + field):
+                    ev.routing([row, clone], 'test')
+
+    def test_cloned_long_evidence_with_new_ids(self):
+        row = next(r for r in self.rows if r['id'] == 'audit')
+        limit = ev.POLICY['long_output_chars']
+        for host in ('chatgpt', 'claude', 'generic'):
+            for size in (limit, limit + 50):
+                source = dict(row, observed='z' * size)
+                clone = dict(source, host=host, session='new-' + host, trace='trace-' + host,
+                             model=ev.POLICY['allowed_models'][host][0], observed='  ' + source['observed'])
+                with self.assertRaisesRegex(ValueError, 'identical long output'):
+                    ev.routing([source, clone], 'test')
+        ev.validate_records([dict(source, observed='OK'), dict(clone, observed='OK')], 'test')
+
+    def test_csv_bom_and_trailing_empty_records(self):
+        body = 'item,qty\r\nA,2\r\nB,\r\n'
+        expected = ev.quantity_reference(body)
+        for data in ['\ufeff' + body, body + '\r\n', '\ufeff' + body + '\n\n']:
+            self.assertEqual(ev.quantity_reference(data), expected)
+            self.assertEqual(ev.quantity_reference(data)['errors'], [3])
+        with self.assertRaises(ValueError):
+            ev.quantity_reference(body + '\r\nC,1')
+        self.assertEqual(ev.quantity_reference('item,qty\n"a\n\nb",5\n\n')['total'], 5)
 
     def test_evidence_date(self):
         for when in ('n/a', '2019-01-01T00:00:00Z', '2030-01-01T00:00:00Z', '2026-12-29'):
@@ -251,8 +327,11 @@ class PackageTests(unittest.TestCase):
 
     def test_reserved_and_output_names(self):
         for name in ('claude-helper', 'ask-anthropic'):
-            with self.assertRaises(ValueError):
-                scaffold(name, self.base, 'claude', 'Check a document.')
+            for platform in ('claude', 'generic', 'chatgpt', 'codex'):
+                with self.assertRaises(ValueError):
+                    scaffold(name, self.base, platform, 'Check a document.')
+            self.entry.write_text(self.head.replace('name: demo', 'name: ' + name), encoding='utf8')
+            self.assertTrue(validate(self.root)[0])
         with self.assertRaisesRegex(ValueError, 'output outside'):
             scaffold('example', ROOT, 'generic', 'Check a document.')
 

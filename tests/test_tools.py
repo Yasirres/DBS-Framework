@@ -49,7 +49,7 @@ class ToolTests(unittest.TestCase):
         expected = '''SKILL.md README.md CONTRIBUTING.md LICENSE .gitignore
 ATTRIBUTION.md CHANGELOG.md .github/workflows/ci.yml
 docs/VALIDATION.md tests/test_tools.py evals/routing.json
-references/dbs-principles.md references/testing-guide.md
+references/dbs-principles.md references/testing-guide.md references/tabular-data.md
 references/platforms/claude.md references/platforms/chatgpt.md references/platforms/codex.md
 scripts/validate_skill.py scripts/scaffold_skill.py
 scripts/metadata_checks.py scripts/guards.py scripts/evaluate.py docs/ACCEPTANCE.md references/lifecycle.md evals/acceptance.json evals/behavior.json tests/test_release.py

@@ -32,9 +32,7 @@ def runtime_adapter(platform, name):
 
 def scaffold(name, output, platform, description):
     if not valid_name(name):
-        raise ValueError('name must be portable lowercase kebab-case, 1-64 characters')
-    if platform == 'claude' and any(x in name for x in ('claude', 'anthropic')):
-        raise ValueError('reserved Claude skill name')
+        raise ValueError('name must be portable lowercase kebab-case, 1-64 characters, without reserved names')
     if platform not in PLATFORMS:
         raise ValueError('unknown platform')
     if (not single_line(description) or len(description) > 1024

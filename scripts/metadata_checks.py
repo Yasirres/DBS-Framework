@@ -15,8 +15,6 @@ def lifecycle(data, name, draft, errors, warnings):
             or not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', data['version'])):
         errors.append('lifecycle.json: invalid schema, identity, platform or version')
         return
-    if data['platform'] == 'claude' and any(x in name for x in ('claude', 'anthropic')):
-        errors.append('lifecycle.json: reserved Claude skill name')
     for key, fields in [('dependencies', ('name', 'version', 'permission', 'fallback')),
                         ('regression_cases', ('input', 'expected'))]:
         values = data.get(key)
@@ -42,8 +40,6 @@ def check_platform(root, name, exact_file):
             continue
         text = path.read_text(encoding='utf-8')
         if rel.endswith('.json'):
-            if any(x in name for x in ('claude', 'anthropic')):
-                errors.append('reserved Claude skill name')
             obj = json.loads(text)
             if not isinstance(obj, dict) or obj.get('name') != name:
                 errors.append(f'{rel}: plugin name must match this single-skill package')

@@ -29,7 +29,9 @@ or CI/test files.
 It does not execute target scripts, contact remote links, resolve Markdown anchors,
 validate all Markdown dialects, audit dependencies, or prove behavior.
 
-For the Claude target avoid the reserved strings listed in its platform adapter.
+The portable name profile rejects the reserved substrings claude and anthropic
+on every target, even without lifecycle or plugin metadata. See the
+[table contract](tabular-data.md) for CSV parsing and error cases.
 Use fewer than 500 lines in SKILL.md and at most 1,024 characters in the description.
 The dependency-free frontmatter profile accepts exactly `name` and `description`,
 with a colon and at least one space before each value. Prefer JSON-compatible

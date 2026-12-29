@@ -39,6 +39,26 @@ Audit ends with findings and Design ends with a specification. Implement follows
 the complete path. See [release criteria](docs/ACCEPTANCE.md) and
 [generated skill maintenance](references/lifecycle.md).
 
+## Support levels
+
+Codex classification is pending until the frozen candidate completes the
+[short-catalog evaluation](docs/ACCEPTANCE.md). Verified describes unassisted
+routing under that test configuration. Guided requires a routing rule.
+ChatGPT, Claude and Generic are Experimental. Previous account-guided scores
+describe their own settings only.
+
+### Guided installation for Codex
+
+Install the package first. If using Guided mode, include this rule in the
+appropriate AGENTS.md for the intended scope. Preserve unrelated instructions.
+Keep this rule out of unassisted test sessions.
+
+> For requests to create, revise, evaluate or design a reusable AI skill, agent
+> or workflow, use $dbs-framework for activation boundaries, contracts and tests.
+> Use skill-creator as needed for authoring. Skip one-off tasks, running existing
+> capabilities, reminders and scheduling unless DBS is explicitly requested.
+> This rule grants no permission to publish, install or schedule.
+
 ## Start here
 
 1. Read [SKILL.md](SKILL.md) or provide it to your AI environment.
@@ -88,6 +108,7 @@ dbs-framework/
 ├── references/
 │   ├── dbs-principles.md
 │   ├── testing-guide.md
+│   ├── tabular-data.md
 │   └── platforms/{claude,chatgpt,codex}.md
 ├── templates/
 │   ├── generic-skill-template.md
@@ -134,7 +155,7 @@ parser. Read [testing and limitations](references/testing-guide.md) before using
 it to check packages with platform-specific metadata.
 
 The [Arabic and English routing cases](evals/routing.json) measure whether a host
-selects DBS for natural requests. The unit tests check the fixture format only.
+selects DBS for natural requests. Unit tests exercise the evaluator using synthetic evidence.
 Run the [behavioral protocol](references/testing-guide.md#behavioral-evaluation-protocol)
 on the target host to compare skill versions.
 
