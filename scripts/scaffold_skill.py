@@ -33,6 +33,8 @@ def runtime_adapter(platform, name):
 def scaffold(name, output, platform, description):
     if not valid_name(name):
         raise ValueError('name must be portable lowercase kebab-case, 1-64 characters')
+    if platform == 'claude' and any(x in name for x in ('claude', 'anthropic')):
+        raise ValueError('reserved Claude skill name')
     if platform not in PLATFORMS:
         raise ValueError('unknown platform')
     if (not single_line(description) or len(description) > 1024
@@ -57,6 +59,8 @@ def scaffold(name, output, platform, description):
         'dependencies': [], 'regression_cases': [], 'rollback': None,
     }
     output = Path(output).resolve()
+    if output == SOURCE or SOURCE in output.parents:
+        raise ValueError('choose an output outside the framework')
     output.mkdir(parents=True, exist_ok=True)
     destination = output / name
     destination.mkdir(exist_ok=False)

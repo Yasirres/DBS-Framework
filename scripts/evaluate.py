@@ -2,6 +2,7 @@
 """Prepare blind trials and score reviewed evidence. No network or publishing."""
 import argparse
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -42,6 +43,10 @@ def package_id():
             and sum(c['should_trigger'] for c in ROUTES) == POLICY['cases'] // 2
             and len(TASKS) >= 10, 'invalid fixtures')
     # The distribution contains exactly REQUIRED. Normalize line endings of text files.
+    files = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*')
+             if '.git' != p.relative_to(ROOT).parts[0] and p.is_file()
+             and not (p.parent.name == '__pycache__' and p.suffix == '.pyc')}
+    require(files == set(REQUIRED), f'unexpected distribution files: {sorted(files - set(REQUIRED))}')
     h = hashlib.sha256()
     for rel in sorted(REQUIRED):
         data = (ROOT / rel).read_text(encoding='utf-8').encode()
@@ -62,11 +67,14 @@ def plan(seed):
 
 
 def grade(rows, package):
+    now = datetime.now(timezone.utc)
+    earliest = max(datetime.fromisoformat(POLICY['earliest_utc'].replace('Z', '+00:00')),
+                   now - timedelta(days=POLICY['max_age_days']))
     expected = {(r['kind'], r['id'], r['attempt']) for r in plan(0)}
     used, traces, results, blocks = set(), set(), {}, []
     for host in POLICY['hosts']:
         seen, profiles = set(), set()
-        counts = Counter()
+        counts, misses = Counter(), Counter()
         splits = {}
         for row in rows:
             if row['host'] != host:
@@ -78,6 +86,9 @@ def grade(rows, package):
             seen.add(key)
             for field in ('session', 'trace', 'model', 'configuration', 'observed_at'):
                 require(nonempty(row.get(field)), f'{host}: missing {field}')
+            observed = datetime.fromisoformat(row['observed_at'].replace('Z', '+00:00'))
+            require(observed.utcoffset() == timedelta(0) and earliest <= observed <= now,
+                    f'{host}: stale or invalid time')
             for field, unique in [('session', used), ('trace', traces)]:
                 value = (host, row[field].strip())
                 require(value not in unique, f'{host}: repeated {field}')
@@ -93,6 +104,8 @@ def grade(rows, package):
                 positive = case['should_trigger']
                 metric = ('tp' if actual else 'fn') if positive else ('fp' if actual else 'tn')
                 counts[metric] += 1
+                if actual != positive:
+                    misses[case['id']] += 1
                 splits.setdefault(case['id'][:2] + '/' + case['split'], Counter())[metric] += 1
             else:
                 require(type(row.get('correct')) is bool and nonempty(row.get('observed')),
@@ -111,7 +124,11 @@ def grade(rows, package):
             blocks.append(f'{host}: false activation limit exceeded')
         if counts['correct'] * 100 < len(TASKS) * POLICY['min_correct_percent']:
             blocks.append(f'{host}: output threshold unmet')
-        results[host] = dict(counts=counts, breakdown=splits, missing=len(expected - seen))
+        for prompt, wrong in misses.items():
+            if wrong > POLICY['max_misses_per_prompt']:
+                blocks.append(f'{host}/{prompt}: repeated misrouting')
+        results[host] = dict(counts=counts, breakdown=splits, misses=misses,
+                             missing=len(expected - seen))
     require(all(r['host'] in POLICY['hosts'] for r in rows), 'unrecognized host')
     return results, blocks
 

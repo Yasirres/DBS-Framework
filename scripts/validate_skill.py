@@ -16,8 +16,8 @@ RESERVED = {'con', 'prn', 'aux', 'nul', *(f'com{i}' for i in range(1, 10)),
             *(f'lpt{i}' for i in range(1, 10))}
 MARKER = re.compile(r'\bTODO\b|\bFIXME\b|\{\{[^{}]+\}\}')
 LINK_START = re.compile(r'(?<!\\)\[[^\]\n]*\]\(')
-DEFINITION = re.compile(r'^ {0,3}\[([^\]]+)\]:[ \t]*(?:<([^>]+)>|(\S+))')
-REFERENCE = re.compile(r'(?<!\\)\[([^\]\n]*)\]\[([^\]\n]*)\]')
+DEFINITION = re.compile(r'^ {0,3}\[(?!\^)([^\]]+)\]:[ \t]*(?:<([^>]+)>|(\S+))')
+REFERENCE = re.compile(r'(?<![\\\w])\[(?!\^)([^\]\n]*)\]\[([^\]\n]*)\]')
 REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'ATTRIBUTION.md', 'CHANGELOG.md', '.github/workflows/ci.yml',
             'docs/VALIDATION.md', 'tests/test_tools.py', 'evals/routing.json',
@@ -138,6 +138,33 @@ def markdown_links(text):
                     depth -= 1
 
 
+def empty_sections(text, generated):
+    """Inspect real headings only. Content inside examples counts as content."""
+    pending = None
+    fence = None
+    for line in text.splitlines():
+        if fence:
+            if fence.fullmatch(line):
+                fence = None
+            continue
+        marker = re.match(r'^ {0,3}(`{3,}|~{3,})', line)
+        if marker:
+            token = marker[1]
+            fence = re.compile(r' {0,3}' + token[0] + '{' + str(len(token)) + r',}\s*')
+            pending = None
+            continue
+        heading = re.match(r'^ {0,3}(#{1,6})\s+(.+)', line)
+        if heading:
+            level = len(heading[1])
+            if pending and (level <= pending[0] or (generated and pending[1] == 'Direction')):
+                yield pending[1]
+            pending = (level, heading[2].strip()) if level > 1 else None
+        elif line.strip():
+            pending = None
+    if pending:
+        yield pending[1]
+
+
 def redirected(path):
     # Check junctions without rejecting unrelated Windows cloud file attributes.
     info = path.lstat()
@@ -228,8 +255,9 @@ def validate(root, repository=False, allow_draft=False, check_folder=False,
         if path.suffix == '.py':
             try:
                 compile(text, rel, 'exec', dont_inherit=True)
-            except SyntaxError as exc:
-                errors.append(f'{rel}:{exc.lineno}: {exc.msg}')
+            except (SyntaxError, ValueError) as exc:
+                line = getattr(exc, 'lineno', None) or 1
+                errors.append(f"{rel}:{line}: {getattr(exc, 'msg', exc)}")
             continue
         if rel.startswith('templates/'):
             continue
@@ -239,6 +267,8 @@ def validate(root, repository=False, allow_draft=False, check_folder=False,
                 (warnings if allow_draft else errors).append(f'{rel}: unfinished draft markers')
             if rel == 'SKILL.md':
                 text = body
+                for title in empty_sections(body, exact_file(root, 'lifecycle.json')):
+                    (warnings if allow_draft else errors).append(f'SKILL.md: empty section {title}')
         try:
             links = list(markdown_links(text))
         except ValueError as exc:

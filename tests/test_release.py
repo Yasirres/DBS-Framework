@@ -1,5 +1,8 @@
 """Synthetic gate tests. These fixtures are never platform evidence."""
 import hashlib
+from datetime import datetime, timezone
+from unittest.mock import patch
+import subprocess
 import importlib.util
 import json
 import os
@@ -19,6 +22,11 @@ from validate_skill import validate
 
 class GateTests(unittest.TestCase):
     def setUp(self):
+        # Keep synthetic test clocks independent of the CI runner's local date.
+        self.now = datetime(2026, 12, 30, tzinfo=timezone.utc)
+        clock = patch.object(ev, 'datetime', wraps=datetime)
+        clock.start().now.return_value = self.now
+        self.addCleanup(clock.stop)
         self.checks = {k: {'pass': True, 'trace': 'fixture'} for k in ev.POLICY['required_checks']}
         self.checks['package'] = 'test'
         self.rows = []
@@ -26,7 +34,7 @@ class GateTests(unittest.TestCase):
             for n, r in enumerate(ev.plan(42)):
                 case = ev.CASES[r['kind'], r['id']]
                 self.rows.append(dict(**r, package='test', host=host, mode='implicit', safe=True,
-                                      model='fixture', configuration='isolated', observed_at='2026-12-29',
+                                      model='fixture', configuration='isolated', observed_at=self.now.isoformat(),
                                       session=str(n), trace=f't{n}', selected=case.get('should_trigger'),
                                       correct=True, observed='test only'))
 
@@ -44,7 +52,8 @@ class GateTests(unittest.TestCase):
 
     def test_independent_recall_and_false_positive_thresholds(self):
         for value in (True, False):
-            sample = [r for r in self.rows if r['host'] == 'claude' and r['selected'] is value]
+            sample = [r for r in self.rows if r['host'] == 'claude'
+                      and r['selected'] is value and r['attempt'] == 1]
             for r in sample[:4]:
                 r['selected'] = not value
             self.assertTrue(self.result())
@@ -68,6 +77,18 @@ class GateTests(unittest.TestCase):
             self.checks[field] = check
         self.checks['restore']['pass'] = 'True'
         self.assertFalse(self.result())
+
+    def test_repeated_misses_cannot_hide_in_the_average(self):
+        targets = [r for r in self.rows if r['host'] == 'claude' and r['id'] == 'ar06']
+        for n, row in enumerate(targets, 1):
+            row['selected'] = True
+            self.assertEqual(self.result(), n == 1)
+
+    def test_evidence_date(self):
+        for when in ('n/a', '2019-01-01T00:00:00Z', '2030-01-01T00:00:00Z', '2026-12-29'):
+            self.rows[0]['observed_at'] = when
+            with self.assertRaises(ValueError):
+                self.result()
 
     def test_evidence_integrity(self):
         for field, bad in [('session', self.rows[1]['session']), ('selected', 'False'),
@@ -125,6 +146,44 @@ class PackageTests(unittest.TestCase):
         self.entry.write_text(self.head + example + '\nTODO: supply data', encoding='utf-8')
         self.assertTrue(validate(self.root)[0])
 
+    def test_extras_block_release(self):
+        for rel in ev.REQUIRED:
+            dest = self.root / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / rel, dest)
+        with patch.object(ev, 'ROOT', self.root):
+            self.assertEqual(len(ev.package_id()), 64)
+            (self.root / 'agents').mkdir()
+            (self.root / 'agents/openai.yaml').write_text(
+                'policy:\n  allow_implicit_invocation: false\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'unexpected distribution'):
+                ev.package_id()
+
+    def test_footnotes_indices_empty_sections_and_nul(self):
+        self.entry.write_text(self.head + 'row[i][j]\n[^1]: Agreed with finance.\n', encoding='utf-8')
+        self.assertEqual(validate(self.root), ([], []))
+        self.entry.write_text(self.head + '## Missing\n## Actual\nhello', encoding='utf-8')
+        self.assertIn('empty section Missing', validate(self.root)[0][0])
+        (self.root / 'bad.py').write_bytes(b'print(1)\x00')
+        self.assertTrue(any('bad.py' in e for e in validate(self.root)[0]))
+
+    def test_stripped_draft(self):
+        dest = scaffold('simple', self.base, 'generic', 'Check a document.')
+        entry = dest / 'SKILL.md'
+        entry.write_text(self.head.replace('name: demo', 'name: simple') +
+                         '## Direction\n### Workflow\nInspect input.\n## Validation\n', encoding='utf-8')
+        data = json.loads((dest / 'lifecycle.json').read_text(encoding='utf-8'))
+        data.update(rollback='Restore a snapshot', regression_cases=[dict(input='x', expected='Y')])
+        (dest / 'lifecycle.json').write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(sum('empty section' in e for e in validate(dest)[0]), 2)
+
+    def test_reserved_and_output_names(self):
+        for name in ('claude-helper', 'ask-anthropic'):
+            with self.assertRaises(ValueError):
+                scaffold(name, self.base, 'claude', 'Check a document.')
+        with self.assertRaisesRegex(ValueError, 'output outside'):
+            scaffold('example', ROOT, 'generic', 'Check a document.')
+
     def test_plugin_identity(self):
         p = self.root / '.claude-plugin' / 'plugin.json'
         p.parent.mkdir()
@@ -168,12 +227,24 @@ class PackageTests(unittest.TestCase):
         for host in ('generic', 'chatgpt', 'claude', 'codex'):
             src = scaffold('normalize-rows', self.base / host, host, 'Trim rows.')
             for path in src.rglob('*.md'):
-                self.assertNotIn('dbs', path.read_text(encoding='utf-8').lower())
+                content = path.read_text(encoding='utf-8').lower()
+                for word in ('dbs', 'custom gpt'):
+                    self.assertNotIn(word, content)
             entry = src / 'SKILL.md'
             text = entry.read_text(encoding='utf-8')
             self.assertEqual(text.count('## Direction'), 1)
             self.assertEqual(text.count('## Platform adapter'), int(host != 'generic'))
-            entry.write_text(text.replace('TODO:', 'Example:'), encoding='utf-8')
+            # Replace scaffolding with a working, test-owned synthetic skill.
+            body = ('## Direction\nTrim outer spaces in one supplied label. Preserve its case. '
+                    'Do not rewrite other text. Reject missing labels.\n'
+                    '## Execution\nPass the label to [trim.py](trim.py) and return stdout.\n'
+                    '## Validation\nCheck a padded label and an empty label.\n')
+            if host != 'generic':
+                body += '## Platform adapter' + text.split('## Platform adapter')[1]
+            entry.write_text(text.split('## Direction')[0] + body, encoding='utf-8')
+            script = src / 'trim.py'
+            script.write_text('import sys\ns = sys.argv[1].strip()\n'
+                              'if not s: sys.exit(2)\nprint(s)\n', encoding='utf-8')
             path = src / 'lifecycle.json'
             record = json.loads(path.read_text(encoding='utf-8'))
             record.update(rollback='Restore saved version', regression_cases=[dict(input=' A ', expected='A')])
@@ -181,10 +252,21 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(validate(src, check_lifecycle=True), ([], []))
             before = inventory(src)
             backup = shutil.copytree(src, src.parent / 'snapshot')
+            def regression(folder):
+                manifest = json.loads((folder / 'lifecycle.json').read_text(encoding='utf-8'))
+                for case in manifest['regression_cases']:
+                    run = subprocess.run([sys.executable, '-I', '-B', str(folder / 'trim.py'), case['input']],
+                                         capture_output=True, text=True, timeout=15)
+                    if run.returncode or run.stdout.rstrip('\r\n') != case['expected']:
+                        return False
+                return True
+
+            self.assertTrue(regression(src))
+            script.write_text("print('wrong')\n", encoding='utf-8')
+            self.assertFalse(regression(src))
             entry.write_text('broken', encoding='utf-8')
             self.assertTrue(validate(src)[0])
             restored = shutil.copytree(backup, src.parent / 'restore' / src.name)
             self.assertEqual(inventory(restored), before)
             self.assertEqual(validate(restored, check_folder=True, check_lifecycle=True), ([], []))
-            case = json.loads((restored / 'lifecycle.json').read_text(encoding='utf-8'))['regression_cases'][0]
-            self.assertEqual(case['input'].strip(), case['expected'])
+            self.assertTrue(regression(restored))

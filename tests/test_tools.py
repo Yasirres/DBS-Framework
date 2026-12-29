@@ -98,7 +98,7 @@ templates/chatgpt-skill-template.md templates/codex-skill-template.md'''.split()
     def test_all_platforms_are_self_contained_drafts(self):
         for platform in ('generic', 'claude', 'chatgpt', 'codex'):
             with self.subTest(platform=platform):
-                dest = scaffold(f'sample-{platform}', self.base, platform, 'Summarize supplied input when requested.')
+                dest = scaffold('sample-skill', self.base / platform, platform, 'Summarize supplied input when requested.')
                 errors, warnings = validate(dest, allow_draft=True)
                 self.assertEqual(errors, [])
                 self.assertTrue(warnings)

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "hosts": [
     "codex",
     "chatgpt",
@@ -22,5 +22,8 @@
   ],
   "unknown": "block",
   "max_entry_lines": 120,
-  "max_entry_bytes": 7500
+  "max_entry_bytes": 7500,
+  "earliest_utc": "2026-12-29T00:00:00Z",
+  "max_age_days": 30,
+  "max_misses_per_prompt": 1
 }

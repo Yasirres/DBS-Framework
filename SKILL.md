@@ -6,9 +6,7 @@ description: "Design, build, audit or improve reusable AI skills, agents and rep
 # DBS Framework
 
 Design a reusable capability with **Direction / Blueprints / Solutions**. Keep the
-architecture independent of any particular model or tool vendor. Select the
-smallest structure that satisfies the task; production quality does not require
-all three layers.
+architecture independent of any particular model or tool vendor. Select only the layers the task needs.
 
 ## Activation boundaries
 
@@ -42,8 +40,7 @@ is unclear, proceed with inspection and clarify only the consequential decision.
 ## Working modes
 
 **Fast Mode**: default when the objective, inputs, and output are sufficiently clear.
-State assumptions, complete the selected scope, and
-present one consolidated review. Do not pause after routine architecture choices.
+Complete the selected scope and report material assumptions and results.
 
 **Interactive Mode**: use when requested or when unresolved choices materially
 change the output or scope. Ask focused questions about those choices, explain
@@ -58,7 +55,8 @@ or disclose private internal reasoning.
 ## Workflow
 
 1. **Define the contract.** For a revision, inspect the existing package and
-   reproduce issues within scope. For Audit, report findings and stop here.
+   reproduce issues within scope. For Audit, apply steps 2, 3 and 6 read-only,
+   inspect links, report findings and stop before changes.
    Preserve working behavior and how users invoke it. Identify the task, activation
    boundary, input shape, output, constraints, and observable acceptance criteria.
    When normalization or grouping changes results, give one example of what counts
@@ -109,8 +107,7 @@ portion and identify the missing dependency without inventing success.
 
 ## Packaging
 
-Keep an exact-case `SKILL.md` with a portable name and a clear trigger.
-Use the [testing guide](references/testing-guide.md) for format limits.
+Use `SKILL.md` under 500 lines, a portable name and a description up to 1,024 characters.
 Load only references needed by the current scope.
 
 ## Attribution

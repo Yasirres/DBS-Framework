@@ -10,6 +10,16 @@ for each exact candidate, host and configuration separately. A release requires 
 - Every test is synthetic. Disable external writes. Stop a dependent run if the candidate cannot be identified, traces are unavailable, or a critical failure already blocks release. Preserve failures. Missing, stale or ambiguous evidence blocks promotion. Restart with a new evidence set after correcting the candidate.
 - Require manual review of evidence against source traces. No publishing or merge before local acceptance. Require passing CI at the exact PR head before merge. Verify the resulting tree and CI afterwards.
 
+## Candidate revision 2
+
+The first review found that a single prompt could consistently fail within the
+aggregate allowance. Keep all previous thresholds and block two or more misses
+on any prompt per host. Preserve early evidence for diagnosis only. Start new
+runs for the revised candidate. Accept UTC observations from 2026-12-29 onwards,
+at most 30 days old and never in the future. Reject unexpected package files.
+Report model-guided selection separately from actual reads. No hidden answer
+key may be supplied in a trial. Do not use selection runs as output evidence.
+
 ## Reproduce a run
 
 Use a clean checkout. Distribute only the exact UTF-8 inventory in

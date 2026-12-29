@@ -114,7 +114,8 @@ python scripts/validate_skill.py ../dbs-drafts/monthly-report --allow-draft --ch
 Choose `generic`, `claude`, `chatgpt`, or `codex`. The generator creates a new
 directory and refuses an existing destination. It does not install anything or
 generate task-specific implementation. Complete the TODOs and lifecycle record before normal validation.
-Templates carry starter markers intentionally; generated platform packages contain
+Use the shared template with one platform extension when applicable. Remove unused optional sections.
+Templates carry starter markers intentionally. Generated platform packages contain
 a local adapter and do not depend on a remote DBS repository at runtime.
 Use a writable draft directory outside the checkout. The repository check scans
 nested skills too. After completing the draft, remove `--allow-draft` and run the
