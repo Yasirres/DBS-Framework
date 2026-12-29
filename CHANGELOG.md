@@ -3,7 +3,13 @@
 ## Unreleased
 
 - Correct publication status and link the verified v1.0.0 CI results.
-- Require all 22 baseline repository files when using `--repository`.
+- Update the baseline after removing the obsolete publishing guide. Add an
+  Arabic and English routing set with separate development and holdout cases.
+- Generate task-specific invocations and keep framework smoke tests out of new skills.
+- Check ambiguous metadata, empty bodies, local links, redirected folders and
+  Python compilation. Add optional installation name checking with `--check-folder`.
+- Refresh platform setup, keep example drafts outside the checkout, and update
+  the Actions matrix for Python 3.15 with one legacy 3.10 compatibility job.
 - Test removal of each baseline file and preserve standalone skill validation.
 
 ## 1.0.0 — 2026-09-13

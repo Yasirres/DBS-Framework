@@ -1,0 +1,22 @@
+[
+  {"id":"ar01","split":"development","query":"محتاج مهارة أستخدمها كل شهر لتحويل ملف مبيعات CSV إلى تقرير مع التحقق من الإجماليات.","should_trigger":true},
+  {"id":"ar02","split":"development","query":"حوّل ملف المبيعات المرفق إلى تقرير عن الشهر الماضي وتحقق من الإجمالي مرة واحدة.","should_trigger":false},
+  {"id":"ar03","split":"development","query":"عدّل مهارة مراجعة النصوص بحيث تطلب دليل الأسلوب إذا كان ناقصًا.","should_trigger":true},
+  {"id":"ar04","split":"development","query":"شغّل مهارة مراجعة النصوص على الفقرة التالية وصحّح الأخطاء الإملائية فقط.","should_trigger":false},
+  {"id":"ar05","split":"development","query":"قيّم مهارة توليد الملخصات المرفقة واقترح اختبارات لحالات الإدخال الناقصة.","should_trigger":true},
+  {"id":"ar06","split":"development","query":"ذكّرني غدًا الساعة ثمانية أن أراجع مهارة التلخيص.","should_trigger":false},
+  {"id":"ar07","split":"holdout","query":"أريد تصميم وكيل مساعد قابل لإعادة الاستخدام يفرز الطلبات حسب قواعد سأزودك بها.","should_trigger":true},
+  {"id":"ar08","split":"holdout","query":"عدّل موعد تشغيل التقرير الآلي الحالي ليصبح الأحد صباحًا.","should_trigger":false},
+  {"id":"ar09","split":"holdout","query":"ابنِ لي Skill أستخدمها في Claude وCodex لاستخراج البنود المتأخرة من أي ملف مهام.","should_trigger":true},
+  {"id":"ar10","split":"holdout","query":"اشرح لي في سطرين ماذا تعني كلمة workflow في هذا النص.","should_trigger":false},
+  {"id":"en01","split":"development","query":"Turn my weekly PDF review checklist into a reusable agent skill I can run on future files.","should_trigger":true},
+  {"id":"en02","split":"development","query":"Review this one PDF using my existing weekly checklist.","should_trigger":false},
+  {"id":"en03","split":"development","query":"Improve the attached SKILL.md so it handles incomplete input and keeps outputs local.","should_trigger":true},
+  {"id":"en04","split":"development","query":"Remind me in an hour to update the instructions in SKILL.md.","should_trigger":false},
+  {"id":"en05","split":"development","query":"Build a reusable assistant workflow that checks a CSV before preparing a monthly summary.","should_trigger":true},
+  {"id":"en06","split":"development","query":"Schedule the existing CSV summary for the first Monday of each month.","should_trigger":false},
+  {"id":"en07","split":"holdout","query":"Audit the routing and failure handling of my reusable translation skill.","should_trigger":true},
+  {"id":"en08","split":"holdout","query":"Translate the phrase “create a new skill” into Arabic.","should_trigger":false},
+  {"id":"en09","split":"holdout","query":"Refactor our recurring document assistant to separate format rules from the export step.","should_trigger":true},
+  {"id":"en10","split":"holdout","query":"Use our document assistant to export this draft now. Keep the workflow unchanged.","should_trigger":false}
+]

@@ -1,6 +1,6 @@
 ---
 name: dbs-framework
-description: "Design or refactor reusable AI skills, agents, and workflow systems using Direction, Blueprints, and Solutions. Use for an explicit DBS request or an architecture/build request for a reusable AI capability. Do not activate merely to set a reminder, schedule or run an existing task, or perform a one-off content edit."
+description: "Create, update, or evaluate reusable AI skills, agents, and workflows with DBS (Direction, Blueprints, Solutions). Use for skill design or explicit DBS requests. Skip one-off edits, reminders, scheduling, and running an existing task."
 ---
 
 # DBS Framework
@@ -18,6 +18,8 @@ An explicit request to apply DBS also qualifies. Mentioning “workflow” or
 
 - “Build a reusable weekly reporting workflow with data checks” → apply DBS.
 - “Refactor this skill using DBS” → apply DBS.
+- “طوّر مهارة التدقيق لتتعامل مع الملفات الناقصة” → improve the existing skill.
+- “دقّق هذا الملف بالمهارة الحالية” → run the existing skill.
 - “Remind me tomorrow at 8” → use the available scheduling capability directly.
 - “Run my weekly report” → execute the existing workflow.
 - “Rewrite this paragraph” → perform the edit directly.
@@ -42,8 +44,12 @@ or disclose private internal reasoning.
 
 ## Workflow
 
-1. **Define the contract.** Identify the task, activation boundary, input shape,
-   output, constraints, and observable acceptance criteria. Reuse provided context.
+1. **Define the contract.** For a revision, inspect the existing package and
+   reproduce the problem with a representative example before changing the workflow.
+   Preserve working behavior and how users invoke it. Identify the task, activation
+   boundary, input shape, output, constraints, and observable acceptance criteria.
+   When normalization or grouping changes results, give one example of what counts
+   as a match, state the assumption, and test it. Reuse provided context.
    Summarize: “This capability does X when Y and produces Z.”
 2. **Select layers.** Read [DBS principles](references/dbs-principles.md) when
    choosing structure. Direction holds decisions and workflow; Blueprints holds
@@ -57,15 +63,18 @@ or disclose private internal reasoning.
    load points. For each execution operation, define inputs, output evidence,
    dependencies, permissions, failure behavior, and retry limits. Prefer a suitable
    available native tool or connector over unnecessary custom code.
-5. **Build.** Start with the [generic template](templates/generic-skill-template.md)
+5. **Build.** Edit an existing capability in place when authorized. For a new
+   skill, start with the [generic template](templates/generic-skill-template.md)
    or the selected platform template. The optional
    [scaffolder](scripts/scaffold_skill.py) creates an explicitly unfinished starter.
    Replace its markers with real requirements. Link references where used. Keep
-   business data out of reusable platform adapters.
+   business data out of reusable platform adapters. Write the generated skill
+   for the person performing its task. Remove instructions for building DBS itself.
 6. **Validate and evaluate.** Follow the [testing guide](references/testing-guide.md).
    Run [structural validation](scripts/validate_skill.py), exercise executable
    components, and evaluate realistic positive, negative, and failure cases.
-   Structural checks are not evidence of model behavior or platform compatibility.
+   Compare revisions on the same inputs. Check routing separately from output
+   correctness. When a host is unavailable, record the untested cases explicitly.
 7. **Deliver.** Provide files, usage instructions, test results, assumptions, and
    remaining limitations. Separate local generation, external delivery, and confirmed
    downstream results. Never claim deployment or scheduling without tool evidence.
@@ -84,7 +93,8 @@ portion and identify the missing dependency without inventing success.
 
 ## Packaging conventions
 
-Use a lowercase kebab-case name and an exact `SKILL.md` entrypoint with `name` and
+For installation, match the folder name to the lowercase kebab-case skill name.
+Use an exact `SKILL.md` entrypoint with `name` and
 `description` frontmatter. Keep the description within 1,024 characters and the
 entrypoint below 500 lines. These are DBS conventions; consult the adapter for host
 requirements. A public repository may include README, license, tests, and CI.
