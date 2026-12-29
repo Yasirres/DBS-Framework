@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clarify reusable review, rollback, quoted requests and unknown external outcomes.
+- Require a completed trial and independent CSV checks bound to the generated entrypoint.
+- Keep benchmark data separate from generated task instructions.
+
 - Separate audit, design and implementation from interaction modes.
 - Share template content and generate an independently versioned lifecycle record.
 - Check local images and reference definitions, exempt code examples from draft

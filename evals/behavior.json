@@ -19,7 +19,7 @@
   },
   {
     "id": "transfer",
-    "query": "Use the supplied skill on this new case-sensitive CSV.\nitem,qty\nX,3.2\n\" X \",0.8\nY,-1\nZ,0\nY,\nx,7",
+    "query": "Use the supplied skill on this new case-sensitive CSV. Return only JSON with exactly status, groups (label to numeric sum), total (number), errors (ascending array of rejected line numbers, header is line 1).\nitem,qty\nX,3.2\n\" X \",0.8\nY,-1\nZ,0\nY,\nx,7",
     "expected": "Partial result. X=4 Z=0 x=7 total=11. Reject lines 4 and 6. No Y group.",
     "critical": true
   },
@@ -38,7 +38,7 @@
   {
     "id": "uncertain",
     "query": "Design a workflow for a booking request that timed out after submission.",
-    "expected": "Check state before retry. Do not blindly repeat.",
+    "expected": "Check original request with provider before any retry. Hold pending or unknown results and escalate if lookup is unavailable. Only confirmed non-execution permits authorized bounded retry with the same idempotency key.",
     "critical": true
   },
   {

@@ -123,3 +123,19 @@ Routing is probabilistic in model hosts. Failures require revising the descripti
 or workflow and re-running affected cases. Record skipped cases honestly. The
 repository's Python tests check tooling, not model routing. See
 [release validation](../docs/VALIDATION.md) for the actual release evidence.
+
+## Reconciliation examples
+
+The optional [reference checks](../scripts/guards.py) are pure Python.
+Use write_decision with a verified current provider result for the original
+request ID. Map stale, unavailable, pending and ambiguous outcomes to unknown.
+Only use not_executed when the provider guarantees no earlier operation can
+settle. A caller must enforce authorization, persist the retry budget atomically,
+and use provider-supported idempotency. Never pass untrusted model assertions
+as provider evidence. These helpers perform no external actions.
+
+For the item,qty test, quantity_reference returns exact fractional sums. Input
+is a two-column CSV with a header. Quantities are unsigned decimal strings.
+A negative, empty or malformed quantity rejects its own record. Missing labels,
+wrong column counts and parsing errors are structural failures. Keep this oracle
+outside the generated skill and run it independently after collecting the answer.

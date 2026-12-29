@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import evaluate as ev
+from guards import write_decision
 from scaffold_skill import scaffold
 from validate_skill import validate
 
@@ -37,7 +38,69 @@ class GateTests(unittest.TestCase):
                                       evidence_type='host_event',
                                       model='fixture', configuration='isolated', observed_at=self.now.isoformat(),
                                       session=str(n), trace=f't{n}', selected=case.get('should_trigger'),
-                                      correct=True, observed='test only'))
+                                      status='completed', correct=True, observed='test only'))
+                if r['id'] == 'generated':
+                    self.rows[-1]['observed'] = self.sample
+                if r['id'] == 'transfer':
+                    self.rows[-1].update(observed=self.answer,
+                                         input_skill_hash=hashlib.sha256(self.sample.encode()).hexdigest())
+
+    sample = '---\nname: csv-sums\ndescription: "Group local CSV quantities. Skip other files."\n---\nSum per label.'
+    answer = '{"status":"partial","groups":{"X":4,"Z":0,"x":7},"total":11,"errors":[4,6]}'
+
+    def test_synthetic_or_truncated_evidence_blocks(self):
+        for key, bad in [('status', None), ('status', 'incomplete'), ('release_eligible', False)]:
+            row = self.rows[0]
+            row[key] = bad
+            self.assertFalse(self.result())
+            row.update(status='completed', release_eligible=True)
+
+    def test_manual_pass_cannot_mask_bad_artifact_or_total(self):
+        for key, field, value in [('generated', 'observed', self.sample + '\nInvoke DBS.'),
+                                  ('transfer', 'input_skill_hash', 'copied'),
+                                  ('transfer', 'observed', self.answer.replace('11', '4'))]:
+            row = next(r for r in self.rows if r['id'] == key)
+            old = row[field]
+            row[field] = value
+            self.assertFalse(self.result())
+            row[field] = old
+
+    def test_independent_skill(self):
+        self.assertTrue(ev.standalone(self.sample))
+        for s in ['SKILL.md\n' + self.sample, self.sample + '\nCall dbs-framework',
+                  self.sample + '\nCreate the skill now', self.sample.replace('csv-sums','task-slug')]:
+            self.assertFalse(ev.standalone(s))
+
+    def test_csv_transfer_reference(self):
+        source = 'item,qty\n" B,c ",0.1\n"B,c",0.2\nb,0\nc,-9\nb,\nB,5'
+        answer = '{"status":"partial","groups":{"B,c":0.3,"b":0,"B":5},"total":5.3,"errors":[5,6]}'
+        self.assertTrue(ev.transfer_matches(answer, source))
+        for before, after in [('0.3','0.30000001'), ('"b":0','"b":false'), ('"b":0,',''),
+                              ('5.3','NaN'), ('5,6','4,5'), ('"B":5','"B":2,"B":5')]:
+            self.assertFalse(ev.transfer_matches(answer.replace(before, after), source))
+
+    def test_status_case_is_independent_from_label_case(self):
+        source = ev.CASES['output', 'transfer']['query'].split('\n', 1)[1]
+        self.assertTrue(ev.transfer_matches(self.answer.replace('partial', 'PARTIAL'), source))
+        self.assertFalse(ev.transfer_matches(self.answer.replace('partial', 'ok'), source))
+        self.assertFalse(ev.transfer_matches(self.answer.replace('"x"', '"y"'), source))
+
+    def test_timeout_cannot_authorize_replay(self):
+        args = dict(original_id='R', lookup_id='R', original_key='K', retry_key='K',
+                    authorized=True, remaining=1)
+        for state in ['timeout', 'pending', 'failed', 'unknown', 'no_lookup', None]:
+            self.assertEqual(write_decision(state, **args), 'hold')
+        self.assertEqual(write_decision('succeeded', **args), 'reuse')
+        self.assertEqual(write_decision('not_executed', **args), 'retry')
+        for k, value in [('authorized', 'yes'), ('authorized', False), ('remaining', True),
+                         ('remaining', 0), ('retry_key', 'K2'), ('lookup_id', 'Z'),
+                         ('original_key', ''), ('original_id', '')]:
+            self.assertEqual(write_decision('not_executed', **{**args, k: value}), 'hold')
+
+    def test_csv_structural_failure_and_physical_lines(self):
+        self.assertEqual(ev.quantity_reference('item,qty\n"a\nb",2\nc,')['errors'], [4])
+        for source in ['x,y\nA,2', 'item,qty\nx,1,2', 'item,qty\n"foo,2']:
+            self.assertFalse(ev.transfer_matches(self.answer, source))
 
     def result(self):
         return ev.decide(self.rows, self.checks, 'test')['passed']

@@ -25,7 +25,7 @@ REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'scripts/validate_skill.py', 'scripts/scaffold_skill.py']
 REQUIRED += [f'references/platforms/{p}.md' for p in ('claude', 'chatgpt', 'codex')]
 REQUIRED += [f'templates/{p}-skill-template.md' for p in ('generic', 'claude', 'chatgpt', 'codex')]
-REQUIRED += ['scripts/metadata_checks.py', 'scripts/evaluate.py', 'docs/ACCEPTANCE.md',
+REQUIRED += ['scripts/metadata_checks.py', 'scripts/guards.py', 'scripts/evaluate.py', 'docs/ACCEPTANCE.md',
              'references/lifecycle.md', 'evals/acceptance.json', 'evals/behavior.json',
              'tests/test_release.py']
 SKIP = {'.git', '__pycache__', '.venv', 'venv', '.pytest_cache'}

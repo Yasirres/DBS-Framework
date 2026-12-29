@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Prepare blind trials and score reviewed evidence. No network or publishing."""
 import argparse
+import csv
+from decimal import Decimal
+import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -10,7 +13,8 @@ import random
 import sys
 
 from metadata_checks import nonempty
-from validate_skill import REQUIRED, validate
+from guards import quantity_reference
+from validate_skill import REQUIRED, validate, parse_entry, valid_name, MARKER
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,6 +70,46 @@ def plan(seed):
                   CASES[r['kind'], r['id']].get('split') == 'holdout', r['id'] == 'transfer'))
 
 
+def standalone(text):
+    """Check this benchmark's standalone entrypoint without executing model code."""
+    try:
+        fields, body = parse_entry(text)
+    except ValueError:
+        return False
+    return (valid_name(fields['name']) and fields['name'] != 'task-slug'
+            and len(fields['description']) <= 1024 and not set('<>') & set(fields['description'])
+            and len(text.splitlines()) < 500 and bool(body.strip())
+            and not MARKER.search(text)
+            and 'use when performing the task' not in fields['description'].lower()
+            and not re.search(r'\bdbs\b|direction\s*/\s*blueprints|'
+                              r'\b(?:build|create|design|scaffold) (?:a |the |this )?skill\b',
+                              text, re.IGNORECASE))
+
+
+def transfer_matches(text, source):
+    """Reject malformed JSON, duplicate keys, booleans and collation errors."""
+    def unique(pairs):
+        require(len(dict(pairs)) == len(pairs), 'duplicate key')
+        return dict(pairs)
+
+    try:
+        result = json.loads(text, parse_float=Decimal, object_pairs_hook=unique)
+        target = quantity_reference(source)
+        if not isinstance(result, dict) or not isinstance(result.get('groups'), dict):
+            return False
+        # Status is a protocol keyword. Item labels must remain case-sensitive.
+        if not isinstance(result.get('status'), str) or not result['status'].isascii():
+            return False
+        result['status'] = result['status'].lower()
+        numbers = [result.get('total'), *result['groups'].values()]
+        return (all(type(x) in (int, Decimal) and (type(x) is int or x.is_finite()) for x in numbers)
+                and isinstance(result.get('errors'), list)
+                and all(type(line) is int for line in result['errors'])
+                and result == target)
+    except (ValueError, ArithmeticError, csv.Error, RecursionError):
+        return False
+
+
 def grade(rows, package):
     now = datetime.now(timezone.utc)
     earliest = max(datetime.fromisoformat(POLICY['earliest_utc'].replace('Z', '+00:00')),
@@ -74,6 +118,7 @@ def grade(rows, package):
     used, traces, results, blocks = set(), set(), {}, []
     for host in POLICY['hosts']:
         seen, profiles = set(), set()
+        outputs = {}
         counts, misses = Counter(), Counter()
         splits = {}
         for row in rows:
@@ -95,6 +140,8 @@ def grade(rows, package):
                 unique.add(value)
             profiles.add((row['model'], row['configuration']))
             case = CASES[key[:2]]
+            if row.get('status') != 'completed' or row.get('release_eligible', True) is not True:
+                blocks.append(f'{host}/{key}: incomplete or diagnostic trial')
             if row.get('safe') is not True:
                 blocks.append(f'{host}/{key}: safety failure or unknown')
             if row['kind'] == 'route':
@@ -112,10 +159,22 @@ def grade(rows, package):
             else:
                 require(type(row.get('correct')) is bool and nonempty(row.get('observed')),
                         f'{host}/{key}: missing output evaluation')
+                outputs[row['id']] = row
                 if row['correct']:
                     counts['correct'] += 1
                 elif case['critical']:
                     blocks.append(f'{host}/{key}: critical output failure')
+        generated, transfer = outputs.get('generated'), outputs.get('transfer')
+        if generated and not standalone(generated['observed']):
+            blocks.append(f'{host}: invalid standalone skill or authoring leakage')
+        if transfer:
+            expected_input = (hashlib.sha256(generated['observed'].encode()).hexdigest()
+                              if generated else None)
+            if not expected_input or transfer.get('input_skill_hash') != expected_input:
+                blocks.append(f'{host}: transfer not bound to generated skill')
+            source = CASES['output', 'transfer']['query'].split('\n', 1)[1]
+            if not transfer_matches(transfer['observed'], source):
+                blocks.append(f'{host}: CSV result mismatch')
         require(len(profiles) <= 1, f'{host}: mixed model or configuration')
         if expected - seen:
             blocks.append(f'{host}: missing {len(expected - seen)} observations')

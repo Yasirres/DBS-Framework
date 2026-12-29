@@ -41,6 +41,23 @@ trustworthy totals. The previous contract left this choice unspecified. Keep
 the previous failure and repeat every platform suite for a new package ID.
 The diagnostic X/Z/x example is public and must not be described as a blind holdout.
 
+## Candidate revision 4
+
+Keep the same activation thresholds and cases. Re-run every host after changing
+the package. Each row must carry status completed. Never promote diagnostics.
+Review timeout designs against the original provider state, including unavailable
+lookup, pending and already successful cases. Verify grouping fields exist in every
+sample. Reject instructions that silently merge currencies or assume an unknown unit.
+
+The transfer input retains the same CSV and now specifies the exact JSON shape
+for machine checking. Preserve the raw generated entry and raw transfer answer
+in observed. In the transfer row record input_skill_hash as the lowercase SHA-256
+of the exact generated UTF-8 string actually supplied, without trimming or rewriting.
+The scorer checks this link and recomputes decimal totals, labels, zero groups and
+physical error lines. Status keywords are ASCII case-insensitive. Group labels are exact. Its standalone check catches common metadata and authoring
+mistakes. A reviewer must still check triggers, example accuracy, safety and source
+provenance. A digest alone cannot establish which instructions a host used.
+
 ## Reproduce a run
 
 Use a clean checkout. Distribute only the exact UTF-8 inventory in
@@ -72,8 +89,8 @@ time, model and configuration including routing guidance and tool availability.
 Example shapes use fictitious values and intentionally omit the other rows.
 
 ```json
-{"host":"codex","kind":"route","id":"ar01","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
-{"host":"codex","kind":"output","id":"audit","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:01:00Z"}
+{"host":"codex","kind":"route","id":"ar01","status":"completed","attempt":1,"mode":"implicit","evidence_type":"host_event","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
+{"host":"codex","kind":"output","id":"audit","status":"completed","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:01:00Z"}
 ```
 
 For each key in `required_checks` supply a pass boolean and a trace reference in
