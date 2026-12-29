@@ -6,6 +6,13 @@ the model name. A Markdown attachment alone is not proof of skill installation.
 
 ## Portable setup
 
+Where native Skills are available, use **Skills → Add → Upload from your computer**
+and verify installation in that workspace. Use the skill picker for a direct test,
+then try a fresh chat with an ordinary request to evaluate automatic selection.
+Check which version and files are available on each surface separately.
+
+For a conversation without native skill support:
+
 1. Provide the body of the core `SKILL.md` as task instructions, or place it in an
    editable instructions field where the host supports that workflow.
 2. Make relevant Blueprints and this adapter accessible as files or supplied text.
@@ -40,6 +47,7 @@ Check that the reference influences the draft. Disable an optional execution too
 and check that the output accurately identifies the limitation. Record the surface
 and configuration rather than claiming coverage of every ChatGPT environment.
 
-Official references (reviewed 2026-09-13):
+Official references (reviewed 2026-12-29):
+- [Skills in ChatGPT](https://help.openai.com/articles/20001066-skills-in-chatgpt)
 - [Creating and editing GPTs](https://help.openai.com/en/articles/8554397-creating-a-gpt)
 - [Build skills](https://learn.chatgpt.com/docs/build-skills)

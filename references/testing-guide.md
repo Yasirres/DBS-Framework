@@ -1,6 +1,6 @@
 # Testing guide
 
-Run from the repository root with Python 3.10 or newer; scripts use only the standard
+Run from the repository root with a supported Python such as 3.13. Scripts use only the standard
 library. The v1.0.0 release passed local tests with Python 3.13 and GitHub Actions
 with Python 3.10 and 3.13 on Linux and Windows. See the pinned evidence in
 [validation status](../docs/VALIDATION.md). Each later change needs its own CI result.
@@ -22,8 +22,8 @@ python -m unittest discover -s tests -v
 The validator checks the DBS frontmatter profile, entrypoint size, required
 repository files, explicit Markdown file links, Python syntax, and unresolved
 starter markers. Exit 0 means pass, 1 means invalid, and 2 means CLI usage error.
-With `--repository`, all 22 baseline files are required, including attribution,
-changelog, documentation, tests, and CI. Extra files are allowed. The regression
+With `--repository`, all files listed in `REQUIRED` are required, including attribution,
+changelog, documentation, tests, the routing cases, and CI. Extra files are allowed. The regression
 suite removes each baseline file in turn and checks that validation rejects it.
 Without this flag, standalone skills do not need the repository's public documents
 or CI/test files.
@@ -31,22 +31,31 @@ It does not execute target scripts, contact remote links, resolve Markdown ancho
 validate all Markdown dialects, audit dependencies, or prove behavior.
 
 The dependency-free frontmatter profile accepts exactly `name` and `description`,
-each as a one-line plain scalar or JSON-compatible double-quoted string. This is
+with a colon and at least one space before each value. Prefer JSON-compatible
+double-quoted strings. Plain values that look like comments, numbers, booleans
+or null can be rejected. Supply a nonempty Markdown body. This is
 a deliberately small YAML subset, not a general YAML validator. Multiline YAML,
 extra metadata, and single-quoted values are rejected with a diagnostic. Use a
-host-specific validator when choosing a richer host schema.
+host-specific validator when choosing a richer host schema. Use `--check-folder`
+to verify the installation directory name against the [Agent Skills specification](https://agentskills.io/specification).
+The stricter DBS profile and the host's own format checks serve different purposes.
 
 Link checking covers inline `[label](relative/path)` links without spaces and
-verifies exact case and containment within the package. Remote URLs and anchors
+verifies exact case and containment within the package. Balanced parentheses in
+destinations are supported. The root frontmatter and ordinary fenced code examples
+are excluded from link checks. Remote URLs and anchors
 are skipped. Templates are exempt from placeholder/link checks until generated;
-the scaffolder copies the selected platform adapter into its generated package.
-Symlinked package content is rejected to avoid following files outside the package.
+the scaffolder extracts the selected capability mapping and supplies a new invocation.
+Directory symlinks and junctions are rejected before descent, including at the
+boundary of skipped directories. Contents of ordinary ignored directories are
+outside the inventory. This check is intended for stable local trees.
+Python files are compiled in memory. Imports and runtime behavior require separate tests.
 
 ## Starter workflow
 
 ```sh
-python scripts/scaffold_skill.py monthly-report --output ./examples --platform codex --description "Create monthly reports from supplied CSV data when the user requests a report."
-python scripts/validate_skill.py ./examples/monthly-report --allow-draft
+python scripts/scaffold_skill.py monthly-report --output ../dbs-drafts --platform codex --description "Create monthly reports from supplied CSV data when a report is requested."
+python scripts/validate_skill.py ../dbs-drafts/monthly-report --allow-draft --check-folder
 ```
 
 `--allow-draft` reports unfinished markers as warnings. This does not certify the
@@ -54,6 +63,29 @@ starter as usable. Fill every TODO with concrete requirements, then validate
 without that flag and run the generated capability on representative input.
 
 ## Behavioral evaluation protocol
+
+Use [routing cases](../evals/routing.json) for **implicit selection**. The 20
+Arabic and English prompts are evenly split between positive and near-miss cases.
+Use the 12 development cases for iteration and reserve the eight holdouts for
+the final comparison. Keep expected labels out of the host prompt.
+
+1. Disable external side effects in the test environment. Use simulated tools
+   or stop at route selection. Supply the same synthetic inputs to both versions.
+2. Test one version per fresh context, without a standing rule forcing activation.
+   Keep the host, model, permissions, and other installed skills constant.
+3. Start with three independent trials per prompt. Record case ID, version,
+   language, attempt, selected skill path, and evidence. Mark unavailable traces
+   as unknown. Track prompted invocation separately from implicit selection.
+4. Report correct activations / observed positive trials and false activations /
+   observed negative trials by language and split. Report unknowns separately.
+   Inspect every false activation involving a write or schedule.
+5. Evaluate the actual output on the same task with both versions. For a data
+   transformation, include an ambiguous input such as two labels differing only
+   in whitespace. Verify the stated matching policy and the resulting totals.
+
+See [optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)
+and [evaluating skills](https://agentskills.io/skill-creation/evaluating-skills).
+Use the scenarios below to assess **task behavior** after selection.
 
 For each target host, use a fresh session with only this package and the case's
 fixtures. Record host/model, date, enabled tools, mode, actual output, tool evidence,

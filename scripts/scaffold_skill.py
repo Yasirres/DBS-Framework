@@ -6,10 +6,28 @@ from pathlib import Path
 import re
 import sys
 
-from validate_skill import valid_name
+from validate_skill import single_line, valid_name
 
 SOURCE = Path(__file__).resolve().parent.parent
 PLATFORMS = ('generic', 'claude', 'chatgpt', 'codex')
+
+
+def runtime_adapter(platform, name):
+    """Copy runtime guidance only. Installation and smoke tests belong to DBS."""
+    source = SOURCE / 'references' / 'platforms' / f'{platform}.md'
+    text = source.read_text(encoding='utf-8')
+    _, start, tail = text.partition('\n## Capability mapping\n')
+    mapping, stop, _ = tail.partition('\n## Acceptance smoke test\n')
+    if not start or not stop or not mapping.strip():
+        raise ValueError(f'{source.name}: missing capability mapping section')
+    setup = {
+        'codex': f'Keep `{name}/SKILL.md` and its files together. In Codex CLI, select `${name}`.',
+        'claude': f'Keep `{name}/SKILL.md` and its files together. In Claude Code, invoke `/{name}`. '
+                  f'For Claude chat uploads, use a ZIP with one top-level `{name}/` folder.',
+        'chatgpt': f'If Skills are enabled, check that `{name}` is installed in this workspace. '
+                   'In plain chat, supply the instructions and required files directly.',
+    }
+    return f'# {name} on {platform}\n\n{setup[platform]}\n\n{mapping.strip()}\n'
 
 
 def scaffold(name, output, platform, description):
@@ -17,8 +35,8 @@ def scaffold(name, output, platform, description):
         raise ValueError('name must be portable lowercase kebab-case, 1-64 characters')
     if platform not in PLATFORMS:
         raise ValueError('unknown platform')
-    if (not description.strip() or len(description) > 1024
-            or any(c in description for c in '<>\r\n')):
+    if (not single_line(description) or len(description) > 1024
+            or any(c in description for c in '<>')):
         raise ValueError('description must be nonempty, <=1024 characters, without newlines or angle brackets')
     template_path = SOURCE / 'templates' / f'{platform}-skill-template.md'
     template = template_path.read_text(encoding='utf-8')
@@ -29,11 +47,7 @@ def scaffold(name, output, platform, description):
             raise ValueError(f'unknown template marker: {match[1]}')
         return values[match[1]]
     content = re.sub(r'\{\{(\w+)\}\}', replace, template)
-    adapter = None
-    if platform != 'generic':
-        adapter = (SOURCE / 'references' / 'platforms' / f'{platform}.md').read_text(encoding='utf-8')
-        # Framework-maintenance links are prose in a standalone generated package.
-        adapter = re.sub(r'\[([^\]]+)\]\(\.\./\.\./templates/[^)]+\)', r'\1 (in DBS Framework)', adapter)
+    adapter = runtime_adapter(platform, name) if platform != 'generic' else None
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     destination = output / name

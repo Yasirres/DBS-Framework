@@ -12,12 +12,39 @@ These results apply to the release commit, not automatically to later changes.
 
 ## Unreleased completeness update
 
-The updated validator requires all 22 baseline repository files. Two regression
+The original completeness update required all 22 release files. Two regression
 tests cover deletion of each file and standalone skill compatibility. Local
 validation passed with zero errors/warnings and all 18 tests passed on Windows,
 Python 3.13.15, on 2026-09-13 using `DBS_TEST_DIR`. GitHub CI for each update is
 recorded in [Actions](https://github.com/Yasirres/DBS-Framework/actions);
 check the run for the commit being used.
+
+At [ac77665](https://github.com/Yasirres/DBS-Framework/commit/ac7766545cb31200b30a35c2760f5639da47c78d)
+the repository and required inventory contained 21 files after removal of the
+publishing guide. [Run 34887698914](https://github.com/Yasirres/DBS-Framework/actions/runs/34887698914)
+passed four jobs. The new routing fixture brings the proposed inventory back to
+22 with different contents. Prior CI results apply only to their original commits.
+
+## Local candidate checks on 2026-12-29
+
+On Windows, repository validation and all 30 unit tests passed with Python
+3.13.17 and the 3.15.3 embeddable distribution. The embedded interpreter needed
+the candidate scripts directory on its isolated import path. The tests used
+`DBS_TEST_DIR` outside the checkout. The optional Codex `quick_validate.py`
+also accepted the entrypoint with an isolated PyYAML 6.0.3 installation.
+Neither the tool nor PyYAML is a dependency of DBS.
+
+For a separate generation check, the four targets, ten names and five
+descriptions produced 200 drafts. The fields round-tripped through PyYAML
+and draft validation. This does not establish support for general YAML.
+
+Two isolated Codex authoring trials explicitly loaded DBS to build a CSV
+aggregation skill. Both completed implementations passed nine common checks.
+The original generated adapter required a manual invocation correction. A
+separate ambiguous whitespace case produced different grouping, prompting a
+clarification to the contract guidance after the trials. No routing accuracy
+or performance gain is inferred. The new workflow, Linux tests, automatic
+selection and live Claude and ChatGPT behavior still need their own evidence.
 
 ## Verified locally on 2026-09-13
 
@@ -39,7 +66,7 @@ execution was required for the final successful run. Testing exposed and fixed
 two validator issues: code examples being treated as links, and Windows path
 resolution concealing filename-case mismatches.
 
-## Remaining verification limits
+## Historical limitations of the September checks
 
 The optional installed skill-creator `quick_validate.py` could not start because
 its PyYAML dependency is absent in both available Python runtimes. No dependencies

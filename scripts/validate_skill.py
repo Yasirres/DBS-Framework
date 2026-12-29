@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Validate the documented DBS package profile; never execute target code."""
 import argparse
-import ast
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 from urllib.parse import unquote, urlsplit
 
@@ -13,10 +13,10 @@ NAME = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
 RESERVED = {'con', 'prn', 'aux', 'nul', *(f'com{i}' for i in range(1, 10)),
             *(f'lpt{i}' for i in range(1, 10))}
 MARKER = re.compile(r'\bTODO\b|\bFIXME\b|\{\{[^{}]+\}\}')
-LINK = re.compile(r'(?<!!)\[[^\]\n]*\]\(([^\s)]+)\)')
+LINK_START = re.compile(r'(?<!!)\[[^\]\n]*\]\(')
 REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'ATTRIBUTION.md', 'CHANGELOG.md', '.github/workflows/ci.yml',
-            'docs/VALIDATION.md', 'tests/test_tools.py',
+            'docs/VALIDATION.md', 'tests/test_tools.py', 'evals/routing.json',
             'references/dbs-principles.md', 'references/testing-guide.md',
             'scripts/validate_skill.py', 'scripts/scaffold_skill.py']
 REQUIRED += [f'references/platforms/{p}.md' for p in ('claude', 'chatgpt', 'codex')]
@@ -28,7 +28,13 @@ def valid_name(value):
     return bool(NAME.fullmatch(value)) and len(value) <= 64 and value not in RESERVED
 
 
-def frontmatter(text):
+def single_line(value):
+    return (isinstance(value, str) and bool(value.strip())
+            and value.splitlines() == [value]
+            and not re.search(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]', value))
+
+
+def parse_entry(text):
     lines = text.splitlines()
     if not lines or lines[0] != '---':
         raise ValueError('SKILL.md must start with --- frontmatter')
@@ -40,7 +46,7 @@ def frontmatter(text):
     for line in lines[1:end]:
         if not line.strip():
             continue
-        match = re.fullmatch(r'(name|description):\s*(.+)', line)
+        match = re.fullmatch(r'(name|description): +([^\s].*)', line.rstrip(' '))
         if not match:
             raise ValueError('profile accepts only name and description on single lines')
         key, raw = match.groups()
@@ -52,16 +58,65 @@ def frontmatter(text):
             except json.JSONDecodeError:
                 raise ValueError(f'{key}: use a JSON-compatible double-quoted string') from None
         else:
-            if (raw[:1] in "'|>!&*[{%@`" or ': ' in raw or ' #' in raw
-                    or raw.lower() in {'null', 'true', 'false', '~'}):
+            # Keep ambiguous YAML indicators and typed scalars out of plain strings.
+            if (raw[0] in "'|>!&*[]{}%@`#," or re.search(r'^[-?:](?:\s|$)|:(?:\s|$)|\s#', raw)
+                    or raw.lower() in {'null', 'true', 'false', '~', 'yes', 'no', 'on', 'off'}
+                    or re.fullmatch(r'[+-]?(?:[0-9][0-9_eE.+:-]*|\.[0-9]+(?:[eE][+-]?[0-9]+)?'
+                                    r'|\.(?:inf|nan)|0(?:x[0-9a-f_]+|o[0-7_]+|b[01_]+))', raw, re.I)
+                    or re.match(r'\d{4}-\d\d?-\d\d?[ Tt]', raw)):
                 raise ValueError(f'{key}: unsupported scalar; use a double-quoted string')
             value = raw
-        if not isinstance(value, str) or not value.strip() or '\n' in value or '\r' in value:
+        if not single_line(value):
             raise ValueError(f'{key} must be a nonempty single-line string')
         result[key] = value
     if set(result) != {'name', 'description'}:
         raise ValueError('name and description are required')
-    return result
+    return result, '\n'.join(lines[end + 1:])
+
+
+def frontmatter(text):
+    return parse_entry(text)[0]
+
+
+def markdown_prose(text):
+    """Skip ordinary code spans and matching backtick or tilde fences."""
+    fence = None
+    for line in text.splitlines():
+        if fence:
+            if fence.fullmatch(line):
+                fence = None
+            continue
+        opening = re.match(r'^ {0,3}(`{3,}|~{3,})', line)
+        if opening:
+            token = opening[1]
+            fence = re.compile(r' {0,3}' + token[0] + '{' + str(len(token)) + r',}\s*')
+            continue
+        yield re.sub(r'(`+)(.+?)\1', '', line)
+
+
+def markdown_links(text):
+    """Read simple inline file links, including balanced parentheses in names."""
+    for line in markdown_prose(text):
+        for opening in LINK_START.finditer(line):
+            depth = 0
+            for i in range(opening.end(), len(line)):
+                char = line[i]
+                if char.isspace():
+                    break
+                if char == '(':
+                    depth += 1
+                elif char == ')':
+                    if not depth:
+                        yield line[opening.end():i]
+                        break
+                    depth -= 1
+
+
+def redirected(path):
+    # Check junctions without rejecting unrelated Windows cloud file attributes.
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or (os.name == 'nt' and
+            getattr(info, 'st_reparse_tag', 0) == stat.IO_REPARSE_TAG_MOUNT_POINT)
 
 
 def exact_file(root, relative):
@@ -70,13 +125,17 @@ def exact_file(root, relative):
         if not current.is_dir() or part not in {p.name for p in current.iterdir()}:
             return False
         current = current / part
-    return current.is_file() and not current.is_symlink()
+        if redirected(current):
+            return False
+    return current.is_file()
 
 
-def validate(root, repository=False, allow_draft=False):
+def validate(root, repository=False, allow_draft=False, check_folder=False):
     errors, warnings = [], []
     root = Path(root)
-    if root.is_symlink():
+    if not root.exists():
+        return [f'not a directory: {root}'], []
+    if redirected(root):
         return ['package root cannot be a symlink'], []
     root = root.resolve()
     if not root.is_dir():
@@ -85,19 +144,27 @@ def validate(root, repository=False, allow_draft=False):
         return ['missing exact-case SKILL.md file'], []
     # Reject symlinks before reading any package resources.
     files = []
-    for path in root.rglob('*'):
-        rel = path.relative_to(root)
-        if any(part in SKIP for part in rel.parts):
-            continue
-        if path.is_symlink():
-            errors.append(f'{rel.as_posix()}: symlinks are not supported')
-        elif path.is_file():
-            files.append(path)
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            if redirected(path):
+                rel = path.relative_to(root).as_posix()
+                errors.append(f'{rel}: symlinks and junctions are not supported')
+            elif path.is_dir():
+                if path.name not in SKIP:
+                    pending.append(path)
+            elif path.is_file():
+                files.append(path)
     if errors:
         return errors, warnings
+    body = ''
     try:
         text = (root / 'SKILL.md').read_text(encoding='utf-8')
-        fields = frontmatter(text)
+        fields, body = parse_entry(text)
+        if not body.strip():
+            errors.append('SKILL.md needs instructions after the frontmatter')
+        if check_folder and fields['name'] != root.name:
+            errors.append('skill name must match the installation folder exactly')
         if not valid_name(fields['name']):
             errors.append('name must be portable lowercase kebab-case, 1-64 characters')
         if len(fields['description']) > 1024 or any(c in fields['description'] for c in '<>'):
@@ -121,19 +188,19 @@ def validate(root, repository=False, allow_draft=False):
             continue
         if path.suffix == '.py':
             try:
-                ast.parse(text, filename=rel)
+                compile(text, rel, 'exec', dont_inherit=True)
             except SyntaxError as exc:
                 errors.append(f'{rel}:{exc.lineno}: {exc.msg}')
             continue
         if rel.startswith('templates/'):
             continue
         # Draft markers are enforced in executable instructions, not prose about TODOs.
-        if path.name == 'SKILL.md' and MARKER.search(text):
-            (warnings if allow_draft else errors).append(f'{rel}: unfinished draft markers')
-        # Exclude fenced examples, where links are illustrative rather than navigational.
-        prose = re.sub(r'```.*?```', '', text, flags=re.S)
-        prose = re.sub(r'`[^`\n]*`', '', prose)
-        for link in LINK.findall(prose):
+        if path.name == 'SKILL.md':
+            if MARKER.search(text):
+                (warnings if allow_draft else errors).append(f'{rel}: unfinished draft markers')
+            if rel == 'SKILL.md':
+                text = body
+        for link in markdown_links(text):
             try:
                 parsed = urlsplit(link)
                 if parsed.scheme or parsed.netloc or not parsed.path:
@@ -154,9 +221,10 @@ def main(argv=None):
     parser.add_argument('path', type=Path)
     parser.add_argument('--repository', action='store_true', help='require the complete DBS repository layout')
     parser.add_argument('--allow-draft', action='store_true', help='warn instead of failing on starter markers')
+    parser.add_argument('--check-folder', action='store_true', help='require folder name to match skill name')
     args = parser.parse_args(argv)
     try:
-        errors, warnings = validate(args.path, args.repository, args.allow_draft)
+        errors, warnings = validate(args.path, args.repository, args.allow_draft, args.check_folder)
     except OSError as exc:
         errors, warnings = [str(exc)], []
     for warning in warnings:

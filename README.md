@@ -76,17 +76,19 @@ dbs-framework/
 │   └── codex-skill-template.md
 ├── scripts/{validate_skill,scaffold_skill}.py
 ├── tests/test_tools.py
+├── evals/routing.json
 └── docs/VALIDATION.md
 ```
 
 ## Generate a starter
 
-Python 3.10+; no third-party packages or network access required. Run from the
+Use a supported Python version such as 3.13 or 3.15. The scripts retain Python
+3.10 compatibility and use the standard library. Run from the
 repository root (Windows users can substitute `py` for `python` if needed):
 
 ```sh
-python scripts/scaffold_skill.py monthly-report --output ./examples --platform codex --description "Create monthly reports from supplied CSV data when a report is requested."
-python scripts/validate_skill.py ./examples/monthly-report --allow-draft
+python scripts/scaffold_skill.py monthly-report --output ../dbs-drafts --platform codex --description "Create monthly reports from supplied CSV data when a report is requested."
+python scripts/validate_skill.py ../dbs-drafts/monthly-report --allow-draft --check-folder
 ```
 
 Choose `generic`, `claude`, `chatgpt`, or `codex`. The generator creates a new
@@ -94,6 +96,10 @@ directory and refuses an existing destination. It does not install anything or
 generate task-specific implementation. Complete the TODOs before normal validation.
 Templates carry starter markers intentionally; generated platform packages contain
 a local adapter and do not depend on a remote DBS repository at runtime.
+Use a writable draft directory outside the checkout. The repository check scans
+nested skills too. After completing the draft, remove `--allow-draft` and run the
+skill on representative inputs. Use `--check-folder` on the installation folder
+to require an exact name match. A Git checkout may have a different name.
 
 Validate this repository and run tests:
 
@@ -105,6 +111,11 @@ python -m unittest discover -s tests -v
 The validator uses a documented, restricted frontmatter profile, not a full YAML
 parser. Read [testing and limitations](references/testing-guide.md) before using
 it to check packages with platform-specific metadata.
+
+The [Arabic and English routing cases](evals/routing.json) measure whether a host
+selects DBS for natural requests. The unit tests check the fixture format only.
+Run the [behavioral protocol](references/testing-guide.md#behavioral-evaluation-protocol)
+on the target host to compare skill versions.
 
 ## Publish and contribute
 
