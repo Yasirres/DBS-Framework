@@ -6,7 +6,7 @@ description: "Design, build, audit or improve reusable AI skills, agents and rep
 # DBS Framework
 
 Design a reusable capability with **Direction / Blueprints / Solutions**. Keep the
-architecture independent of any particular model or tool vendor. Select only the layers the task needs.
+architecture independent of any particular model or tool vendor. For a simple conversational rule, use Direction only. Omit unused layer headings.
 
 ## Activation boundaries
 
@@ -61,7 +61,8 @@ or disclose private internal reasoning.
    Preserve working behavior and how users invoke it. Identify the task, activation
    boundary, input shape, output, constraints, and observable acceptance criteria.
    For tabular data define headers, quoting, normalization, duplicate handling,
-   grouping keys and totals. Test one match and one near miss. State assumptions.
+   grouping keys and totals. Distinguish row rejection from file failure. State whether
+   valid rows still count. Test a mixed input, a match and a near miss.
    Summarize: “This capability does X when Y and produces Z.”
 2. **Select layers.** Read [DBS principles](references/dbs-principles.md) when
    choosing structure. Direction holds decisions and workflow; Blueprints holds
@@ -81,7 +82,8 @@ or disclose private internal reasoning.
    [scaffolder](scripts/scaffold_skill.py) creates an explicitly unfinished starter.
    Replace its markers with real requirements. Link references where used. Keep
    business data out of reusable platform adapters. Write the generated skill
-   for the person performing its task. Remove instructions for building DBS itself.
+   for its user. Default to local processing. Specify allowed effects and tools.
+   Remove instructions for building DBS itself.
 6. **Validation gateway.** Check structure, behavior, safety and output correctness
    separately using the [testing guide](references/testing-guide.md). Confirm
    generated skills work independently on fresh input. Stop a conditional release

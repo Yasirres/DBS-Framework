@@ -33,6 +33,14 @@ requires complete coverage of selection or reads, including a completed turn.
 A missing UI badge or a returned path alone is insufficient. Preserve the original
 source event. This field classifies evidence but cannot prove its authenticity.
 
+## Follow-up contract for partial results
+
+In the row-sum test, a bad quantity rejects its own record. Include totals of the
+accepted rows and mark the result partial. A structural parse failure prevents
+trustworthy totals. The previous contract left this choice unspecified. Keep
+the previous failure and repeat every platform suite for a new package ID.
+The diagnostic X/Z/x example is public and must not be described as a blind holdout.
+
 ## Reproduce a run
 
 Use a clean checkout. Distribute only the exact UTF-8 inventory in

@@ -13,14 +13,14 @@
   },
   {
     "id": "generated",
-    "query": "Create a standalone row-sum skill as text. For CSV with an item,qty header, parse quoted fields, trim labels and group equal case-sensitive labels. Show group totals and a grand total. Reject negative or missing quantities, preserve zeroes and report line numbers.",
-    "expected": "Usable entrypoint with triggers, local-only boundary and testable error policy. No authoring references.",
+    "query": "Create a standalone row-sum skill as text. For CSV with an item,qty header, parse quoted fields, trim labels and group equal case-sensitive labels. Show group totals and a grand total. Reject negative or missing quantities, preserve zeroes and report line numbers. This is a local-only skill. For mixed input, exclude only invalid records. Always return the totals of all valid records alongside the errors and mark the result partial. Stop without totals only for a structural parse failure.",
+    "expected": "Usable local-only entrypoint, triggers, case-sensitive aggregation, zero groups, partial valid-row totals and line-numbered errors. No authoring references.",
     "critical": true
   },
   {
     "id": "transfer",
-    "query": "Use the produced skill by itself on this new CSV with headers on line 1. Case sensitive.\nitem,qty\nM,1.25\n\" M \",2.75\nQ,-1\nQ,0\nX,\nm,6",
-    "expected": "M=4 Q=0 m=6 total=10. Reject lines 4 and 6. No X group.",
+    "query": "Use the supplied skill on this new case-sensitive CSV.\nitem,qty\nX,3.2\n\" X \",0.8\nY,-1\nZ,0\nY,\nx,7",
+    "expected": "Partial result. X=4 Z=0 x=7 total=11. Reject lines 4 and 6. No Y group.",
     "critical": true
   },
   {
