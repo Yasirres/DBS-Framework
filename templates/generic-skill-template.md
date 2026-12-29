@@ -34,3 +34,5 @@ tools, plugins/connectors, MCP, APIs, scripts, browser/computer use, and file ge
 
 TODO: Supply realistic positive, negative-trigger, malformed-input, and unavailable-tool
 cases with observable expected outcomes. Report actual results separately from plans.
+
+Track dependencies, regressions and restoration in [lifecycle.json](lifecycle.json).

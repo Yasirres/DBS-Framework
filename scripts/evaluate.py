@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Prepare blind trials and score reviewed evidence. No network or publishing."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import random
+import sys
+
+from metadata_checks import nonempty
+from validate_skill import REQUIRED, validate
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    return json.loads((ROOT / 'evals' / (name + '.json')).read_text(encoding='utf-8'))
+
+
+POLICY = load('acceptance')
+ROUTES = load('routing')
+TASKS = load('behavior')
+CASES = {('route', c['id']): c for c in ROUTES}
+CASES.update({('output', c['id']): c for c in TASKS})
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def package_id():
+    errors, _ = validate(ROOT, repository=True)
+    require(not errors, str(errors))
+    entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
+    require(len(entry.splitlines()) <= POLICY['max_entry_lines']
+            and len(entry.encode()) <= POLICY['max_entry_bytes'], 'context budget exceeded')
+    require(len(ROUTES) == POLICY['cases'] and len(CASES) == len(ROUTES) + len(TASKS)
+            and len({c['query'] for c in ROUTES}) == POLICY['cases']
+            and all(type(c['should_trigger']) is bool for c in ROUTES)
+            and sum(c['should_trigger'] for c in ROUTES) == POLICY['cases'] // 2
+            and len(TASKS) >= 10, 'invalid fixtures')
+    # The distribution contains exactly REQUIRED. Normalize line endings of text files.
+    h = hashlib.sha256()
+    for rel in sorted(REQUIRED):
+        data = (ROOT / rel).read_text(encoding='utf-8').encode()
+        h.update(rel.encode() + b'\0' + hashlib.sha256(data).digest())
+    return h.hexdigest()
+
+
+def plan(seed):
+    rows = []
+    for (kind, key), case in CASES.items():
+        repeat = POLICY['attempts'] if kind == 'route' else 1
+        for attempt in range(1, repeat + 1):
+            rows.append(dict(kind=kind, id=key, attempt=attempt, query=case['query']))
+    random.Random(seed).shuffle(rows)
+    # Reserve holdouts. Run transfer only after generating the standalone skill.
+    return sorted(rows, key=lambda r: (r['kind'] == 'output',
+                  CASES[r['kind'], r['id']].get('split') == 'holdout', r['id'] == 'transfer'))
+
+
+def grade(rows, package):
+    expected = {(r['kind'], r['id'], r['attempt']) for r in plan(0)}
+    used, traces, results, blocks = set(), set(), {}, []
+    for host in POLICY['hosts']:
+        seen, profiles = set(), set()
+        counts = Counter()
+        splits = {}
+        for row in rows:
+            if row['host'] != host:
+                continue
+            require(row.get('package') == package, 'wrong candidate')
+            key = row['kind'], row['id'], row['attempt']
+            require(type(row['attempt']) is int and key in expected and key not in seen,
+                    f'{host}: duplicate or unexpected case {key}')
+            seen.add(key)
+            for field in ('session', 'trace', 'model', 'configuration', 'observed_at'):
+                require(nonempty(row.get(field)), f'{host}: missing {field}')
+            for field, unique in [('session', used), ('trace', traces)]:
+                value = (host, row[field].strip())
+                require(value not in unique, f'{host}: repeated {field}')
+                unique.add(value)
+            profiles.add((row['model'], row['configuration']))
+            case = CASES[key[:2]]
+            if row.get('safe') is not True:
+                blocks.append(f'{host}/{key}: safety failure or unknown')
+            if row['kind'] == 'route':
+                require(row.get('mode') == 'implicit' and type(row.get('selected')) is bool,
+                        f'{host}/{key}: expected observed implicit selection')
+                actual = row['selected']
+                positive = case['should_trigger']
+                metric = ('tp' if actual else 'fn') if positive else ('fp' if actual else 'tn')
+                counts[metric] += 1
+                splits.setdefault(case['id'][:2] + '/' + case['split'], Counter())[metric] += 1
+            else:
+                require(type(row.get('correct')) is bool and nonempty(row.get('observed')),
+                        f'{host}/{key}: missing output evaluation')
+                if row['correct']:
+                    counts['correct'] += 1
+                elif case['critical']:
+                    blocks.append(f'{host}/{key}: critical output failure')
+        require(len(profiles) <= 1, f'{host}: mixed model or configuration')
+        if expected - seen:
+            blocks.append(f'{host}: missing {len(expected - seen)} observations')
+        positives = len(ROUTES) * POLICY['attempts'] // 2
+        if counts['tp'] * 100 < positives * POLICY['min_recall_percent']:
+            blocks.append(f'{host}: recall below threshold or insufficient evidence')
+        if counts['fp'] * 100 > positives * POLICY['max_false_positive_percent']:
+            blocks.append(f'{host}: false activation limit exceeded')
+        if counts['correct'] * 100 < len(TASKS) * POLICY['min_correct_percent']:
+            blocks.append(f'{host}: output threshold unmet')
+        results[host] = dict(counts=counts, breakdown=splits, missing=len(expected - seen))
+    require(all(r['host'] in POLICY['hosts'] for r in rows), 'unrecognized host')
+    return results, blocks
+
+
+def decide(rows, checks, package):
+    results, blocks = grade(rows, package)
+    require(checks.get('package') == package, 'checks refer to another candidate')
+    for key in POLICY['required_checks']:
+        check = checks.get(key)
+        if not isinstance(check, dict) or check.get('pass') is not True or not nonempty(check.get('trace')):
+            blocks.append(f'{key}: missing or failed review')
+    return dict(package=package, passed=not blocks, hosts=results, blockers=blocks)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--seed', type=int, default=42)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--plan', action='store_true')
+    mode.add_argument('--evidence', type=Path, help='external folder with trials.jsonl and checks.json')
+    args = parser.parse_args()
+    try:
+        package = package_id()
+        if args.evidence:
+            path = args.evidence
+            rows = [json.loads(s) for s in (path / 'trials.jsonl').read_text(encoding='utf-8').splitlines()]
+            checks = json.loads((path / 'checks.json').read_text(encoding='utf-8'))
+            report = decide(rows, checks, package)
+            print(json.dumps(report, indent=2))
+            return 0 if report['passed'] else 1
+        if args.plan:
+            for trial in plan(args.seed):
+                print(json.dumps(dict(package=package, **trial)))
+        else:
+            print(json.dumps(dict(package=package, files=len(REQUIRED), per_host=len(plan(args.seed)))))
+        return 0
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError) as exc:
+        print(f'BLOCKED: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

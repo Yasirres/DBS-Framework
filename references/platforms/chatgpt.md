@@ -23,8 +23,8 @@ For a conversation without native skill support:
 For a custom GPT, put behavior in **Instructions** and source material in
 **Knowledge**. Test in Preview. For a host offering native skills, follow its
 documented skill import process instead of assuming custom-GPT packaging applies.
-Use the [ChatGPT template](../../templates/chatgpt-skill-template.md) as an authoring
-starter; it is not an automatic GPT installer.
+Use the [ChatGPT extension](../../templates/chatgpt-skill-template.md) with the shared
+starter. It is not an automatic GPT installer.
 
 ## Capability mapping
 
@@ -38,7 +38,7 @@ Knowledge retrieval is host-managed; explicitly surface essential constraints in
 instructions and test that necessary references are used. Review generated file
 content, provide an actual downloadable artifact when possible, and distinguish
 file creation from public publication. A reminder request goes to an available
-scheduler; DBS itself creates no schedule or background worker.
+scheduler only when requested and authorized. Confirm its result before claiming success.
 
 ## Acceptance smoke test
 

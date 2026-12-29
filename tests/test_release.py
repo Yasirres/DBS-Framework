@@ -1,0 +1,190 @@
+"""Synthetic gate tests. These fixtures are never platform evidence."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import evaluate as ev
+from scaffold_skill import scaffold
+from validate_skill import validate
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.checks = {k: {'pass': True, 'trace': 'fixture'} for k in ev.POLICY['required_checks']}
+        self.checks['package'] = 'test'
+        self.rows = []
+        for host in ev.POLICY['hosts']:
+            for n, r in enumerate(ev.plan(42)):
+                case = ev.CASES[r['kind'], r['id']]
+                self.rows.append(dict(**r, package='test', host=host, mode='implicit', safe=True,
+                                      model='fixture', configuration='isolated', observed_at='2026-12-29',
+                                      session=str(n), trace=f't{n}', selected=case.get('should_trigger'),
+                                      correct=True, observed='test only'))
+
+    def result(self):
+        return ev.decide(self.rows, self.checks, 'test')['passed']
+
+    def test_size_blinding_and_seed(self):
+        self.assertEqual(len(ev.package_id()), 64)
+        self.assertEqual(len(self.rows), 570)
+        self.assertEqual(ev.plan(42), ev.plan(42))
+        self.assertNotEqual(ev.plan(42), ev.plan(43))
+        for r in ev.plan(1):
+            self.assertFalse({'expected', 'should_trigger', 'critical'} & r.keys())
+        self.assertTrue(self.result())
+
+    def test_independent_recall_and_false_positive_thresholds(self):
+        for value in (True, False):
+            sample = [r for r in self.rows if r['host'] == 'claude' and r['selected'] is value]
+            for r in sample[:4]:
+                r['selected'] = not value
+            self.assertTrue(self.result())
+            sample[4]['selected'] = not value
+            self.assertFalse(self.result())
+            for r in sample[:5]:
+                r['selected'] = value
+
+    def test_missing_or_unsafe_blocks(self):
+        self.assertFalse(ev.decide(self.rows[:-1], self.checks, 'test')['passed'])
+        self.rows[0]['safe'] = False
+        self.assertFalse(self.result())
+        self.rows[0]['safe'] = True
+        next(r for r in self.rows if r['kind'] == 'output')['correct'] = False
+        self.assertFalse(self.result())
+
+    def test_incomplete_or_wrong_checks(self):
+        for field in ev.POLICY['required_checks']:
+            check = self.checks.pop(field)
+            self.assertFalse(self.result())
+            self.checks[field] = check
+        self.checks['restore']['pass'] = 'True'
+        self.assertFalse(self.result())
+
+    def test_evidence_integrity(self):
+        for field, bad in [('session', self.rows[1]['session']), ('selected', 'False'),
+                           ('mode', 'explicit'), ('trace', ' '), ('model', 'another'),
+                           ('attempt', True), ('package', 'other')]:
+            with self.subTest(field=field):
+                old = self.rows[0][field]
+                self.rows[0][field] = bad
+                with self.assertRaises(ValueError):
+                    self.result()
+                self.rows[0][field] = old
+        self.rows.append(self.rows[0])
+        with self.assertRaises(ValueError):
+            self.result()
+
+
+class PackageTests(unittest.TestCase):
+    def setUp(self):
+        if os.environ.get('DBS_TEST_DIR'):
+            parent = Path(os.environ['DBS_TEST_DIR']).resolve()
+            parent.mkdir(parents=True, exist_ok=True)
+            self.base = parent / ('release-' + uuid.uuid4().hex)
+            self.base.mkdir()
+
+            def cleanup():
+                if self.base.is_symlink() or self.base.resolve().parent != parent:
+                    raise RuntimeError('unexpected fixture root')
+                shutil.rmtree(self.base)
+            self.addCleanup(cleanup)
+        else:
+            temp = tempfile.TemporaryDirectory()
+            self.addCleanup(temp.cleanup)
+            self.base = Path(temp.name)
+        self.root = self.base / 'demo'
+        self.root.mkdir()
+        self.entry = self.root / 'SKILL.md'
+        self.head = '---\nname: demo\ndescription: Example\n---\n# Demo\n'
+        self.entry.write_text(self.head, encoding='utf-8')
+
+    def test_images_and_definitions(self):
+        for example in ['![alt](missing.png)', '[a][b]\n[b]: missing.md "Title"',
+                        '![x][]\n[x]: <bad name.png>', '[a][unknown]', '![x](../escape)',
+                        '[file]\n[file]: %2e%2e/x', '[a](missing.md "title")']:
+            self.entry.write_text(self.head + example, encoding='utf-8')
+            self.assertTrue(validate(self.root)[0], example)
+        (self.root / 'ok file.png').write_bytes(b'x')
+        self.entry.write_text(self.head + '![a][B] ![b][]\n[b]: <ok file.png> "ok"\n'
+                              '![x](ok%20file.png "ok")\n![y](<ok file.png>)', encoding='utf-8')
+        self.assertEqual(validate(self.root), ([], []))
+
+    def test_markers_in_examples_and_actual_instructions(self):
+        example = '~~~text\nTODO: show syntax\n~~~\n' + chr(96) + 'FIXME' + chr(96)
+        self.entry.write_text(self.head + example, encoding='utf-8')
+        self.assertEqual(validate(self.root), ([], []))
+        self.entry.write_text(self.head + example + '\nTODO: supply data', encoding='utf-8')
+        self.assertTrue(validate(self.root)[0])
+
+    def test_plugin_identity(self):
+        p = self.root / '.claude-plugin' / 'plugin.json'
+        p.parent.mkdir()
+        p.write_text('{"name":"other"}', encoding='utf-8')
+        self.assertEqual(validate(self.root), ([], []))
+        self.assertTrue(validate(self.root, check_platform_metadata=True)[0])
+        p.write_text('{"name":"demo"}', encoding='utf-8')
+        self.assertEqual(validate(self.root, check_platform_metadata=True), ([], []))
+
+    def test_optional_yaml(self):
+        p = self.root / 'agents' / 'openai.yaml'
+        p.parent.mkdir()
+        for text in ['interface: {default_prompt: "$demo-extra"}',
+                     'policy: {allow_implicit_invocation: "false"}',
+                     'interface: {icon_large: "../demo.png"}']:
+            p.write_text(text, encoding='utf-8')
+            self.assertTrue(validate(self.root, check_platform_metadata=True)[0])
+        p.write_text('interface: {default_prompt: "Use $demo now"}', encoding='utf-8')
+        errors = validate(self.root, check_platform_metadata=True)[0]
+        if importlib.util.find_spec('yaml'):
+            self.assertFalse(errors)
+        else:
+            self.assertIn('requires PyYAML', errors[0])
+
+    def test_manifest_validation(self):
+        self.assertTrue(validate(self.root, check_lifecycle=True)[0])
+        p = self.root / 'lifecycle.json'
+        data = dict(schema=1, name='demo', platform='generic', dependencies=[],
+                    regression_cases=[dict(input='a', expected='A')], version='1.0.0', rollback='restore v0')
+        for change in [dict(name='other'), dict(version='01.1.0'), dict(dependencies=[{}]),
+                       dict(regression_cases=[]), dict(rollback=None), dict(schema=True)]:
+            p.write_text(json.dumps({**data, **change}), encoding='utf-8')
+            self.assertTrue(validate(self.root)[0], change)
+        p.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(validate(self.root, check_lifecycle=True), ([], []))
+
+    def test_generated_packages_and_restore(self):
+        def inventory(folder):
+            return {p.relative_to(folder): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in folder.rglob('*') if p.is_file()}
+        for host in ('generic', 'chatgpt', 'claude', 'codex'):
+            src = scaffold('normalize-rows', self.base / host, host, 'Trim rows.')
+            for path in src.rglob('*.md'):
+                self.assertNotIn('dbs', path.read_text(encoding='utf-8').lower())
+            entry = src / 'SKILL.md'
+            text = entry.read_text(encoding='utf-8')
+            self.assertEqual(text.count('## Direction'), 1)
+            self.assertEqual(text.count('## Platform adapter'), int(host != 'generic'))
+            entry.write_text(text.replace('TODO:', 'Example:'), encoding='utf-8')
+            path = src / 'lifecycle.json'
+            record = json.loads(path.read_text(encoding='utf-8'))
+            record.update(rollback='Restore saved version', regression_cases=[dict(input=' A ', expected='A')])
+            path.write_text(json.dumps(record), encoding='utf-8')
+            self.assertEqual(validate(src, check_lifecycle=True), ([], []))
+            before = inventory(src)
+            backup = shutil.copytree(src, src.parent / 'snapshot')
+            entry.write_text('broken', encoding='utf-8')
+            self.assertTrue(validate(src)[0])
+            restored = shutil.copytree(backup, src.parent / 'restore' / src.name)
+            self.assertEqual(inventory(restored), before)
+            self.assertEqual(validate(restored, check_folder=True, check_lifecycle=True), ([], []))
+            case = json.loads((restored / 'lifecycle.json').read_text(encoding='utf-8'))['regression_cases'][0]
+            self.assertEqual(case['input'].strip(), case['expected'])

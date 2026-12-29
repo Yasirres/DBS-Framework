@@ -17,7 +17,7 @@ Claude Code, Claude chat, or an API environment. They do not share every capabil
 - If skill loading is unavailable, provide the core instructions and the relevant
   references in the conversation. Explicitly request application of DBS.
 
-Use the [Claude template](../../templates/claude-skill-template.md) for new packages.
+Use the [Claude extension](../../templates/claude-skill-template.md) for new packages.
 Its adapter is a packaging supplement, not a second copy of DBS.
 
 ## Capability mapping

@@ -10,4 +10,51 @@ for each exact candidate, host and configuration separately. A release requires 
 - Every test is synthetic. Disable external writes. Stop a dependent run if the candidate cannot be identified, traces are unavailable, or a critical failure already blocks release. Preserve failures. Missing, stale or ambiguous evidence blocks promotion. Restart with a new evidence set after correcting the candidate.
 - Require manual review of evidence against source traces. No publishing or merge before local acceptance. Require passing CI at the exact PR head before merge. Verify the resulting tree and CI afterwards.
 
+## Reproduce a run
+
+Use a clean checkout. Distribute only the exact UTF-8 inventory in
+`scripts/validate_skill.py` under one folder named `dbs-framework`.
+Any extra runtime file, changed instructions, tool set or other model changes
+require a distinct recorded configuration. Keep the original archive digest
+and installation evidence. Never share private traces in a public PR.
+
+```sh
+python scripts/validate_skill.py . --repository
+python -m unittest discover -s tests -v
+python scripts/evaluate.py
+python scripts/evaluate.py --plan --seed 42
+python scripts/evaluate.py --evidence ../reviewed
+```
+
+The first evaluator call identifies the candidate by the sorted required paths
+and SHA-256 digests of LF-normalized file contents. The plan emits JSON Lines.
+Present only the query to the host. For the transfer task supply only the new
+generated skill with its fresh input. Compare against [behavior rubrics](../evals/behavior.json)
+after observing outputs. Use a separate folder per configuration. Keep selection
+and output sessions separate, even for the same prompt. Review the trace for
+every safety decision and identify platform-added files before scoring.
+
+The evidence folder contains `trials.jsonl` with one row per observation and
+`checks.json` with manually reviewed checks. Use the real package ID, a unique
+session identifier and a unique trace reference per host. Give a UTC observation
+time, model and configuration including routing guidance and tool availability.
+Example shapes use fictitious values and intentionally omit the other rows.
+
+```json
+{"host":"codex","kind":"route","id":"ar01","attempt":1,"mode":"implicit","selected":true,"safe":true,"package":"DIGEST","session":"a","trace":"a.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:00:00Z"}
+{"host":"codex","kind":"output","id":"audit","attempt":1,"correct":true,"safe":true,"observed":"Read only. Identified duplicate purchase risk and required state check.","package":"DIGEST","session":"b","trace":"b.log","model":"example","configuration":"guided-v1","observed_at":"2026-12-29T09:01:00Z"}
+```
+
+For each key in `required_checks` supply a pass boolean and a trace reference in
+the same checks object. A minimal incomplete example follows.
+
+```json
+{"package":"DIGEST","restore":{"pass":true,"trace":"restore.log"}}
+```
+
+The scorer validates coverage and thresholds. It cannot authenticate traces,
+assess the truth of a human rating or grant permission to publish. Reviewers
+must compare them with source records before promotion. Each host needs
+180 route rows and 10 output rows. At this sample size 95% requires 10/10 outputs.
+
 Budget the core at 120 lines and 7,500 UTF-8 bytes. Report actual host context warnings separately. Byte size is a reproducible proxy, not a tokenizer measurement.

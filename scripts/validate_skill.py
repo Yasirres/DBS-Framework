@@ -9,11 +9,15 @@ import stat
 import sys
 from urllib.parse import unquote, urlsplit
 
+from metadata_checks import lifecycle, check_platform
+
 NAME = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
 RESERVED = {'con', 'prn', 'aux', 'nul', *(f'com{i}' for i in range(1, 10)),
             *(f'lpt{i}' for i in range(1, 10))}
 MARKER = re.compile(r'\bTODO\b|\bFIXME\b|\{\{[^{}]+\}\}')
-LINK_START = re.compile(r'(?<!!)\[[^\]\n]*\]\(')
+LINK_START = re.compile(r'(?<!\\)\[[^\]\n]*\]\(')
+DEFINITION = re.compile(r'^ {0,3}\[([^\]]+)\]:[ \t]*(?:<([^>]+)>|(\S+))')
+REFERENCE = re.compile(r'(?<!\\)\[([^\]\n]*)\]\[([^\]\n]*)\]')
 REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'ATTRIBUTION.md', 'CHANGELOG.md', '.github/workflows/ci.yml',
             'docs/VALIDATION.md', 'tests/test_tools.py', 'evals/routing.json',
@@ -21,6 +25,9 @@ REQUIRED = ['SKILL.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE', '.gitignore',
             'scripts/validate_skill.py', 'scripts/scaffold_skill.py']
 REQUIRED += [f'references/platforms/{p}.md' for p in ('claude', 'chatgpt', 'codex')]
 REQUIRED += [f'templates/{p}-skill-template.md' for p in ('generic', 'claude', 'chatgpt', 'codex')]
+REQUIRED += ['scripts/metadata_checks.py', 'scripts/evaluate.py', 'docs/ACCEPTANCE.md',
+             'references/lifecycle.md', 'evals/acceptance.json', 'evals/behavior.json',
+             'tests/test_release.py']
 SKIP = {'.git', '__pycache__', '.venv', 'venv', '.pytest_cache'}
 
 
@@ -94,21 +101,40 @@ def markdown_prose(text):
         yield re.sub(r'(`+)(.+?)\1', '', line)
 
 
+def label(value):
+    return ' '.join(value.split()).casefold()
+
+
 def markdown_links(text):
-    """Read simple inline file links, including balanced parentheses in names."""
-    for line in markdown_prose(text):
+    """Check inline files, images and all one-line definitions, including shortcuts."""
+    lines = list(markdown_prose(text))
+    definitions = set()
+    for line in lines:
+        m = DEFINITION.match(line)
+        if m:
+            definitions.add(label(m[1]))
+            yield m[2] or m[3]
+    for line in lines:
+        if DEFINITION.match(line):
+            continue
+        for opening in REFERENCE.finditer(line):
+            key = label(opening[2] or opening[1])
+            if key not in definitions:
+                raise ValueError(f'undefined link reference [{key}]')
         for opening in LINK_START.finditer(line):
+            rest = line[opening.end():].lstrip()
+            if rest.startswith('<') and '>' in rest:
+                yield rest[1:rest.index('>')]
+                continue
             depth = 0
-            for i in range(opening.end(), len(line)):
-                char = line[i]
-                if char.isspace():
+            for i, char in enumerate(rest):
+                if char.isspace() or (char == ')' and not depth):
+                    if i:
+                        yield rest[:i]
                     break
                 if char == '(':
                     depth += 1
                 elif char == ')':
-                    if not depth:
-                        yield line[opening.end():i]
-                        break
                     depth -= 1
 
 
@@ -130,7 +156,8 @@ def exact_file(root, relative):
     return current.is_file()
 
 
-def validate(root, repository=False, allow_draft=False, check_folder=False):
+def validate(root, repository=False, allow_draft=False, check_folder=False,
+             check_platform_metadata=False, check_lifecycle=False):
     errors, warnings = [], []
     root = Path(root)
     if not root.exists():
@@ -157,6 +184,7 @@ def validate(root, repository=False, allow_draft=False, check_folder=False):
                 files.append(path)
     if errors:
         return errors, warnings
+    fields = {}
     body = ''
     try:
         text = (root / 'SKILL.md').read_text(encoding='utf-8')
@@ -173,6 +201,17 @@ def validate(root, repository=False, allow_draft=False, check_folder=False):
             errors.append('SKILL.md must be below 500 lines')
     except (OSError, UnicodeError, ValueError) as exc:
         errors.append(str(exc))
+    name = fields.get('name', '')
+    try:
+        if exact_file(root, 'lifecycle.json'):
+            data = json.loads((root / 'lifecycle.json').read_text(encoding='utf-8'))
+            lifecycle(data, name, allow_draft, errors, warnings)
+        elif check_lifecycle or (root / 'lifecycle.json').exists():
+            errors.append('missing exact-case lifecycle.json')
+        if check_platform_metadata:
+            errors.extend(check_platform(root, name, exact_file))
+    except (OSError, ValueError, RecursionError) as exc:
+        errors.append(f'metadata: {exc}')
     if repository:
         for rel in REQUIRED:
             if not exact_file(root, rel):
@@ -196,12 +235,19 @@ def validate(root, repository=False, allow_draft=False, check_folder=False):
             continue
         # Draft markers are enforced in executable instructions, not prose about TODOs.
         if path.name == 'SKILL.md':
-            if MARKER.search(text):
+            if any(MARKER.search(line) for line in markdown_prose(text)):
                 (warnings if allow_draft else errors).append(f'{rel}: unfinished draft markers')
             if rel == 'SKILL.md':
                 text = body
-        for link in markdown_links(text):
+        try:
+            links = list(markdown_links(text))
+        except ValueError as exc:
+            errors.append(f'{rel}: {exc}')
+            continue
+        for link in links:
             try:
+                if re.match(r'^[A-Za-z]:', link) or unquote(link).startswith(('/', '\\')) or '\\' in unquote(link):
+                    raise ValueError('nonportable path')
                 parsed = urlsplit(link)
                 if parsed.scheme or parsed.netloc or not parsed.path:
                     continue
@@ -222,9 +268,13 @@ def main(argv=None):
     parser.add_argument('--repository', action='store_true', help='require the complete DBS repository layout')
     parser.add_argument('--allow-draft', action='store_true', help='warn instead of failing on starter markers')
     parser.add_argument('--check-folder', action='store_true', help='require folder name to match skill name')
+    parser.add_argument('--check-platform-metadata', action='store_true',
+                        help='check optional single-skill Claude JSON or Codex YAML (PyYAML)')
+    parser.add_argument('--check-lifecycle', action='store_true', help='require lifecycle.json')
     args = parser.parse_args(argv)
     try:
-        errors, warnings = validate(args.path, args.repository, args.allow_draft, args.check_folder)
+        errors, warnings = validate(args.path, args.repository, args.allow_draft, args.check_folder,
+                                    args.check_platform_metadata, args.check_lifecycle)
     except OSError as exc:
         errors, warnings = [str(exc)], []
     for warning in warnings:

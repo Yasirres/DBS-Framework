@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Separate audit, design and implementation from interaction modes.
+- Share template content and generate an independently versioned lifecycle record.
+- Check local images and reference definitions, exempt code examples from draft
+  marker checks and support optional platform metadata validation.
+- Add a reproducible 60-prompt routing plan, ten output checks and a fail-closed
+  scorer for reviewed evidence. Platform acceptance is pending until measured.
+
 - Correct publication status and link the verified v1.0.0 CI results.
 - Update the baseline after removing the obsolete publishing guide. Add an
   Arabic and English routing set with separate development and holdout cases.

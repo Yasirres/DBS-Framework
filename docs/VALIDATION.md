@@ -1,5 +1,16 @@
 # Release validation
 
+## Candidate evidence
+
+The current evaluation contract is in [acceptance criteria](ACCEPTANCE.md).
+A passing unit test suite includes synthetic scoring fixtures. It cannot authorize
+a release. Never transfer host results from an earlier candidate.
+
+For the previous baseline [cb75f0f](https://github.com/Yasirres/DBS-Framework/commit/cb75f0f0054293cf1ddf4efba812e54f7008d676),
+[main CI](https://github.com/Yasirres/DBS-Framework/actions/runs/52487843656)
+passed five jobs. The following sections describe earlier snapshots.
+
+
 Published baseline: [v1.0.0](https://github.com/Yasirres/DBS-Framework/releases/tag/v1.0.0),
 released on 2026-09-13 at commit `b1f30a5768340577b28560f10523baf7b129655c`.
 

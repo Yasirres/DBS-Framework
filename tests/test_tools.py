@@ -52,6 +52,7 @@ docs/VALIDATION.md tests/test_tools.py evals/routing.json
 references/dbs-principles.md references/testing-guide.md
 references/platforms/claude.md references/platforms/chatgpt.md references/platforms/codex.md
 scripts/validate_skill.py scripts/scaffold_skill.py
+scripts/metadata_checks.py scripts/evaluate.py docs/ACCEPTANCE.md references/lifecycle.md evals/acceptance.json evals/behavior.json tests/test_release.py
 templates/generic-skill-template.md templates/claude-skill-template.md
 templates/chatgpt-skill-template.md templates/codex-skill-template.md'''.split()
         root = self.base / 'repository'
@@ -112,7 +113,7 @@ templates/chatgpt-skill-template.md templates/codex-skill-template.md'''.split()
                 self.assertTrue(doc.is_file())
                 content = doc.read_text(encoding='utf-8')
                 self.assertIn(invocation, content)
-                for original in ('dbs-framework', 'Acceptance smoke test', '../../templates/'):
+                for original in ('DBS', 'dbs-framework', 'Acceptance smoke test', '../../templates/'):
                     self.assertNotIn(original, content)
                 self.assertEqual(validate(dest, allow_draft=True, check_folder=True)[0], [])
 

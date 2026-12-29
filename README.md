@@ -19,6 +19,26 @@ publication of this adaptation with a link to their website and clear source cre
 See [ATTRIBUTION.md](ATTRIBUTION.md) for that record and [LICENSE](LICENSE) for
 the separate MIT scope covering new tooling.
 
+## From request to delivery
+
+```mermaid
+flowchart TD
+    A["Task classification<br/>Audit · Design · Implement"] --> D["Direction<br/>Contract, decisions, workflow and acceptance criteria"]
+    D --> B["Blueprints · optional<br/>Knowledge, rules and references"]
+    D --> S["Solutions · optional<br/>Tools, scripts and execution"]
+    D -.-> G["Validation gateway<br/>Structure · Behavior · Safety · Output correctness"]
+    B --> G
+    S --> G
+    G --> L["Delivery and lifecycle<br/>Evidence · Versioning · Maintenance"]
+    style D fill:#244539,color:#fff
+    style B fill:#e1e9dc,color:#111
+    style S fill:#e1e8f1,color:#111
+```
+
+Audit ends with findings and Design ends with a specification. Implement follows
+the complete path. See [release criteria](docs/ACCEPTANCE.md) and
+[generated skill maintenance](references/lifecycle.md).
+
 ## Start here
 
 1. Read [SKILL.md](SKILL.md) or provide it to your AI environment.
@@ -93,7 +113,7 @@ python scripts/validate_skill.py ../dbs-drafts/monthly-report --allow-draft --ch
 
 Choose `generic`, `claude`, `chatgpt`, or `codex`. The generator creates a new
 directory and refuses an existing destination. It does not install anything or
-generate task-specific implementation. Complete the TODOs before normal validation.
+generate task-specific implementation. Complete the TODOs and lifecycle record before normal validation.
 Templates carry starter markers intentionally; generated platform packages contain
 a local adapter and do not depend on a remote DBS repository at runtime.
 Use a writable draft directory outside the checkout. The repository check scans

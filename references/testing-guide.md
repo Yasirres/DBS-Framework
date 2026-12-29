@@ -1,7 +1,6 @@
 # Testing guide
 
-Run from the repository root with a supported Python such as 3.13. Scripts use only the standard
-library. The v1.0.0 release passed local tests with Python 3.13 and GitHub Actions
+Run from the repository root with a supported Python such as 3.13. The default path uses the standard library. The v1.0.0 release passed local tests with Python 3.13 and GitHub Actions
 with Python 3.10 and 3.13 on Linux and Windows. See the pinned evidence in
 [validation status](../docs/VALIDATION.md). Each later change needs its own CI result.
 
@@ -40,7 +39,18 @@ host-specific validator when choosing a richer host schema. Use `--check-folder`
 to verify the installation directory name against the [Agent Skills specification](https://agentskills.io/specification).
 The stricter DBS profile and the host's own format checks serve different purposes.
 
-Link checking covers inline `[label](relative/path)` links without spaces and
+The repository uses one generic template with three platform extensions.
+When generated, a lifecycle record captures version, tool access and regressions.
+See [maintenance](lifecycle.md) for the schema. Optional `--check-platform-metadata`
+checks a present single-skill Claude plugin name or Codex UI text, invocation,
+icon paths and policy. Codex YAML checking alone requires PyYAML in the
+validator environment. Absence of the optional dependency fails that check.
+
+Link checking covers inline links and images, one-line definitions, full and
+collapsed references. All definitions are checked, including shortcuts.
+Use angle brackets for spaces. Bare shortcut labels without a definition,
+nested labels, multiline destinations and escaped delimiters are outside the profile.
+The marker check excludes ordinary inline code and fenced examples. The link check
 verifies exact case and containment within the package. Balanced parentheses in
 destinations are supported. The root frontmatter and ordinary fenced code examples
 are excluded from link checks. Remote URLs and anchors
@@ -64,14 +74,16 @@ without that flag and run the generated capability on representative input.
 
 ## Behavioral evaluation protocol
 
-Use [routing cases](../evals/routing.json) for **implicit selection**. The 20
-Arabic and English prompts are evenly split between positive and near-miss cases.
-Use the 12 development cases for iteration and reserve the eight holdouts for
-the final comparison. Keep expected labels out of the host prompt.
+Use [routing cases](../evals/routing.json) for **implicit selection**. The 60
+Arabic, English and mixed-language prompts are evenly split between positive and near-miss cases.
+Use 36 development cases for iteration. Reserve 24 comparison cases.
+Eight comparison cases appeared in prior runs and are no longer unseen.
+Keep labels and IDs out of the prompt. Never treat public cases as secret.
+Follow the [acceptance contract](../docs/ACCEPTANCE.md) for release scoring.
 
 1. Disable external side effects in the test environment. Use simulated tools
    or stop at route selection. Supply the same synthetic inputs to both versions.
-2. Test one version per fresh context, without a standing rule forcing activation.
+2. Test one version per fresh context. Separate default and guided profiles.
    Keep the host, model, permissions, and other installed skills constant.
 3. Start with three independent trials per prompt. Record case ID, version,
    language, attempt, selected skill path, and evidence. Mark unavailable traces
