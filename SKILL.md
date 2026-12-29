@@ -1,6 +1,6 @@
 ---
 name: dbs-framework
-description: "Design, build, audit or improve reusable skills, agents, assistant instructions and workflows. Include trigger reviews, regression and rollback plans, read-only design and explicit DBS requests. تصميم مهارة أو مساعد قابل لإعادة الاستخدام ومراجعة قواعده واختبارها. Skip running or scheduling an existing task, reminders, one-off work and editing or explaining quoted text. استبعد تنفيذ المهمة نفسها أو شرح نص عنها."
+description: "Create, change or audit the definition of a reusable skill, agent, assistant or workflow. Use only when the requested deliverable is that definition, its design, or findings about its rules and tests. Also use for explicit DBS requests. Do not use to run, apply or schedule an existing one, explain what it does, check its input data, or edit quoted text. إنشاء أو تعديل أو تدقيق تعريف مهارة أو وكيل أو مساعد أو سير عمل قابل لإعادة الاستخدام. لا تُستخدم لتشغيل القائم منها أو شرح ما يفعله أو فحص بياناته."
 ---
 
 # DBS Framework
