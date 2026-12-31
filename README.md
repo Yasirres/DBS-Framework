@@ -39,19 +39,28 @@ Audit ends with findings and Design ends with a specification. Implement follows
 the complete path. See [release criteria](docs/ACCEPTANCE.md) and
 [generated skill maintenance](references/lifecycle.md).
 
-## Support levels
+## Support in v1.1.0-beta.1
 
-Codex classification is pending until the frozen candidate completes the
-[short-catalog evaluation](docs/ACCEPTANCE.md). Verified describes unassisted
-routing under that test configuration. Guided requires a routing rule.
-ChatGPT, Claude and Generic are Experimental. Previous account-guided scores
-describe their own settings only.
+**Codex, ChatGPT, Claude and Generic are Experimental.** Codex has achieved
+neither [Verified nor Guided](docs/ACCEPTANCE.md).
 
-### Guided installation for Codex
+**Known Codex limitation.** Asking what an existing skill or workflow does,
+or asking about its input, can cause Codex to read DBS unnecessarily. With
+synthetic files and a second skill available, Codex read DBS in **8 of 30
+negative trials**. Of 10 positive trials, 9 had a confirmed read and 1 was
+unknown. These counts describe the restored description at `8eddec0`.
 
-Install the package first. If using Guided mode, include this rule in the
-appropriate AGENTS.md for the intended scope. Preserve unrelated instructions.
-Keep this rule out of unassisted test sessions.
+We reverted the description from `a90fb8d` because unnecessary reads still
+recurred and too many trials were inconclusive. The selector benchmark
+prompted the model to choose skills. The earlier 180/180 result used account
+guidance. Neither establishes automatic activation. See the
+[evidence and comparison](docs/VALIDATION.md).
+
+### Optional Codex routing rule
+
+The following `AGENTS.md` rule has not been tested in native Codex. To try it
+after installation, add it at the desired scope and preserve unrelated
+instructions. Omit it when measuring unassisted routing.
 
 > For requests to create, revise, evaluate or design a reusable AI skill, agent
 > or workflow, use $dbs-framework for activation boundaries, contracts and tests.
@@ -89,9 +98,9 @@ Direction + Solutions, or all three. Read [principles](references/dbs-principles
 review. **Interactive Mode** resolves consequential uncertainty through focused
 questions. Both preserve the user's authorization and host permissions.
 
-DBS applies to designing reusable capabilities. “Remind me tomorrow,” “run this
-existing task,” and one-off edits do not activate it merely because they mention
-automation or workflows. An explicit request to use DBS remains supported.
+DBS applies to designing reusable capabilities. Reminders, running existing
+tasks and one-off edits fall outside its intended scope. You can also ask for
+DBS explicitly.
 
 ## Repository map
 

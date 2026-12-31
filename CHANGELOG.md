@@ -2,7 +2,24 @@
 
 ## Unreleased
 
-- Separate Codex support levels from experimental adapters and full-catalog diagnostics.
+### v1.1.0-beta.1
+
+- Mark Codex, ChatGPT, Claude and Generic as **Experimental**. Codex reached
+  neither Verified nor Guided. Both evaluation criteria remain in force.
+- Document unnecessary reads when a user asks about an existing skill or
+  workflow in Codex. In the synthetic workspace, the restored description
+  produced 8 reads in 30 negative trials. The 10 positive trials yielded
+  9 confirmed reads and 1 unknown.
+- Revert the description from `a90fb8d` to `8eddec0`. The proposed wording
+  failed three checks with 7 excess reads, repeated errors on two prompts
+  and 5 unknown outcomes. See [validation details](docs/VALIDATION.md).
+- Separate the prompted selector benchmark and the account-guided 180/180
+  result from evidence of automatic activation. The optional `AGENTS.md`
+  rule remains untested in native Codex.
+
+### Framework and tooling
+
+- Separate Codex evaluation levels from experimental adapters and full-catalog diagnostics.
 - Reject cross-host trace and long-output reuse, contradictory account guidance
   and models outside the documented per-host allowlists.
 - Consolidate reserved names and move tabular rules into a task-specific reference.
@@ -17,7 +34,7 @@
 - Check local images and reference definitions, exempt code examples from draft
   marker checks and support optional platform metadata validation.
 - Add a reproducible 60-prompt routing plan, ten output checks and a fail-closed
-  scorer for reviewed evidence. Platform acceptance is pending until measured.
+  scorer for reviewed evidence.
 
 - Correct publication status and link the verified v1.0.0 CI results.
 - Update the baseline after removing the obsolete publishing guide. Add an

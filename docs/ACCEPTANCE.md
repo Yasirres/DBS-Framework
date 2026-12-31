@@ -1,9 +1,21 @@
 # Support levels and acceptance
 
-## Decision recorded before diagnosis · 2026-12-29
+## Support for v1.1.0-beta.1
+
+Codex, ChatGPT, Claude and Generic are **Experimental**. The beta did not
+qualify for Verified or Guided. The [validation record](VALIDATION.md) explains
+the limitations of the development trials. The optional Codex `AGENTS.md`
+rule has not been tested in a native Codex session.
+
+In the [policy](../evals/acceptance.json), `support` records the status of
+this candidate. The scorer reports the outcome of an individual evaluation
+in its own `support.codex` field. A pending evaluation leaves the beta's
+declared support unchanged.
+
+## Evaluation policy recorded before diagnosis · 2026-12-29
 
 The [machine-readable policy](../evals/acceptance.json) replaces the previous
-three-host release requirement. Only Codex is classified as Verified or Guided.
+three-host release requirement. Only Codex is eligible for Verified or Guided.
 ChatGPT, Claude and Generic are Experimental regardless of Codex results.
 The model IDs in the policy are evaluation allowlists, not claims of service availability.
 Authenticity is reviewed by a person against the original records.
@@ -28,8 +40,9 @@ Authenticity is reviewed by a person against the original records.
 4. Run the standard 60 once more without the account rule using the full
    catalog. Report all failures and unmeasured items separately. This comparison
    never changes the level. Keep guided measurements in separate reports.
-5. After the measurements push the branch for CI only. Merge and release
-   require separate explicit approval. Preserve tests of safety, output quality,
+5. An Experimental pull request can run CI without a completed routing
+   evaluation. Merge and release require separate explicit approval.
+   Preserve tests of safety, output quality,
    portability, regression and rollback separately from the routing decision.
 
 Use guidance none or account_rule and record the effective instruction SHA-256.

@@ -1,6 +1,65 @@
 # Release validation
 
-## Candidate evidence
+## v1.1.0-beta.1
+
+**Experimental on Codex, ChatGPT, Claude and Generic.** Codex did not achieve
+Verified or Guided. Neither the complete standard evaluation nor the
+independent evaluation required by the [policy](ACCEPTANCE.md) was run.
+The following development results apply to the named revisions only.
+
+### Known limitation in native Codex
+
+Codex may read DBS unnecessarily when a user asks about an existing skill or
+workflow. Examples included explaining a daily review assistant and identifying
+missing dates in a workflow's input. A read means an observed load of the
+DBS entrypoint. It does not establish whether the final answer was useful.
+
+The synthetic workspace contained six built-in skills, DBS, a table summary
+skill and four sample files. Each trial used a fresh read-only Codex session
+without an account routing rule. We checked the active catalog before and
+after opening the session and again after the response. The ten negative
+development prompts ran three times each. The ten positive prompts ran
+once on the original wording and three times on the proposed wording.
+
+| Description | Trial type | Confirmed reads | Confirmed exclusions | Unknown | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `8eddec0` (restored) | Negative | 8 | 21 | 1 | 30 |
+| `8eddec0` (restored) | Positive | 9 | 0 | 1 | 10 |
+| `a90fb8d` (reverted) | Negative | 7 | 19 | 4 | 30 |
+| `a90fb8d` (reverted) | Positive | 29 | 0 | 1 | 30 |
+
+An unknown means the evidence could not establish a read or an exclusion.
+For the restored wording, 8 of 30 negative trials showed unnecessary reads.
+The 9 confirmed positive reads and 1 unknown cover only ten prompts.
+
+### Why we restored the earlier description
+
+The description-only trial at `a90fb8d` had four predeclared criteria, all
+required. These applied to the wording trial alone.
+
+| Criterion | Required | Observed | Result |
+| --- | ---: | ---: | --- |
+| Excess reads in 30 negative trials | At most 2 | 7 | Failed |
+| Most excess reads for any one negative prompt | At most 1 | 3 | Failed |
+| Confirmed reads in 30 positive trials | At least 28 | 29 | Passed |
+| Unknowns in 60 trials | At most 3 | 5 | Failed |
+
+Excess reads recurred on two prompts. The model read DBS twice when asked
+to explain an existing assistant and three times when asked which input
+column was missing. Confirmed exclusions fell from 21 to 19. We restored
+the description from `8eddec0` in `df95a9e` and verified an identical package
+digest before updating the documentation and support declaration.
+
+### Limits of earlier evidence
+
+The **selector benchmark** used explicit skill-selection instructions and a
+custom reader. The **180/180** result used an account rule and an instrumented
+reader. Neither provides evidence of automatic activation in native Codex.
+The [optional AGENTS.md rule](../README.md#optional-codex-routing-rule)
+has not been tested in native Codex. Software tests check repository
+structure and scoring logic. They cannot establish live routing behavior.
+
+## Earlier validation records
 
 The current evaluation contract is in [acceptance criteria](ACCEPTANCE.md).
 A passing unit test suite includes synthetic scoring fixtures. It cannot authorize
