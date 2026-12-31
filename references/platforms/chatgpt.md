@@ -20,11 +20,11 @@ For a conversation without native skill support:
 3. Explicitly request DBS for the reusable capability. Do not rely solely on YAML
    frontmatter for automatic activation in a normal conversation.
 
-For a custom GPT, put behavior in **Instructions** and source material in
-**Knowledge**. Test in Preview. For a host offering native skills, follow its
-documented skill import process instead of assuming custom-GPT packaging applies.
-Use the [ChatGPT template](../../templates/chatgpt-skill-template.md) as an authoring
-starter; it is not an automatic GPT installer.
+Confirm Skills eligibility and the actual import control in the target workspace.
+If unavailable, supply the entrypoint and required references as context and
+record that as explicit use. Do not infer availability from a plan label.
+Combine the [shared template](../../templates/generic-skill-template.md)
+with the [ChatGPT extension](../../templates/chatgpt-skill-template.md).
 
 ## Capability mapping
 
@@ -38,7 +38,7 @@ Knowledge retrieval is host-managed; explicitly surface essential constraints in
 instructions and test that necessary references are used. Review generated file
 content, provide an actual downloadable artifact when possible, and distinguish
 file creation from public publication. A reminder request goes to an available
-scheduler; DBS itself creates no schedule or background worker.
+scheduler only when requested and authorized. Confirm its result before claiming success.
 
 ## Acceptance smoke test
 
@@ -49,5 +49,5 @@ and configuration rather than claiming coverage of every ChatGPT environment.
 
 Official references (reviewed 2026-12-29):
 - [Skills in ChatGPT](https://help.openai.com/articles/20001066-skills-in-chatgpt)
-- [Creating and editing GPTs](https://help.openai.com/en/articles/8554397-creating-a-gpt)
+- [Legacy GPT retirement and exceptions](https://help.openai.com/en/articles/8554397-creating-a-gpt)
 - [Build skills](https://learn.chatgpt.com/docs/build-skills)

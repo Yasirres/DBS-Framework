@@ -19,6 +19,55 @@ publication of this adaptation with a link to their website and clear source cre
 See [ATTRIBUTION.md](ATTRIBUTION.md) for that record and [LICENSE](LICENSE) for
 the separate MIT scope covering new tooling.
 
+## From request to delivery
+
+```mermaid
+flowchart TD
+    A["Task classification<br/>Audit · Design · Implement"] --> D["Direction<br/>Contract, decisions, workflow and acceptance criteria"]
+    D --> B["Blueprints · optional<br/>Knowledge, rules and references"]
+    D --> S["Solutions · optional<br/>Tools, scripts and execution"]
+    D -.-> G["Validation gateway<br/>Structure · Behavior · Safety · Output correctness"]
+    B --> G
+    S --> G
+    G --> L["Delivery and lifecycle<br/>Evidence · Versioning · Maintenance"]
+    style D fill:#244539,color:#fff
+    style B fill:#e1e9dc,color:#111
+    style S fill:#e1e8f1,color:#111
+```
+
+Audit ends with findings and Design ends with a specification. Implement follows
+the complete path. See [release criteria](docs/ACCEPTANCE.md) and
+[generated skill maintenance](references/lifecycle.md).
+
+## Support in v1.1.0-beta.1
+
+**Codex, ChatGPT, Claude and Generic are Experimental.** Codex has achieved
+neither [Verified nor Guided](docs/ACCEPTANCE.md).
+
+**Known Codex limitation.** Asking what an existing skill or workflow does,
+or asking about its input, can cause Codex to read DBS unnecessarily. With
+synthetic files and a second skill available, Codex read DBS in **8 of 30
+negative trials**. Of 10 positive trials, 9 had a confirmed read and 1 was
+unknown. These counts describe the restored description at `8eddec0`.
+
+We reverted the description from `a90fb8d` because unnecessary reads still
+recurred and too many trials were inconclusive. The selector benchmark
+prompted the model to choose skills. The earlier 180/180 result used account
+guidance. Neither establishes automatic activation. See the
+[evidence and comparison](docs/VALIDATION.md).
+
+### Optional Codex routing rule
+
+The following `AGENTS.md` rule has not been tested in native Codex. To try it
+after installation, add it at the desired scope and preserve unrelated
+instructions. Omit it when measuring unassisted routing.
+
+> For requests to create, revise, evaluate or design a reusable AI skill, agent
+> or workflow, use $dbs-framework for activation boundaries, contracts and tests.
+> Use skill-creator as needed for authoring. Skip one-off tasks, running existing
+> capabilities, reminders and scheduling unless DBS is explicitly requested.
+> This rule grants no permission to publish, install or schedule.
+
 ## Start here
 
 1. Read [SKILL.md](SKILL.md) or provide it to your AI environment.
@@ -49,9 +98,9 @@ Direction + Solutions, or all three. Read [principles](references/dbs-principles
 review. **Interactive Mode** resolves consequential uncertainty through focused
 questions. Both preserve the user's authorization and host permissions.
 
-DBS applies to designing reusable capabilities. “Remind me tomorrow,” “run this
-existing task,” and one-off edits do not activate it merely because they mention
-automation or workflows. An explicit request to use DBS remains supported.
+DBS applies to designing reusable capabilities. Reminders, running existing
+tasks and one-off edits fall outside its intended scope. You can also ask for
+DBS explicitly.
 
 ## Repository map
 
@@ -68,6 +117,7 @@ dbs-framework/
 ├── references/
 │   ├── dbs-principles.md
 │   ├── testing-guide.md
+│   ├── tabular-data.md
 │   └── platforms/{claude,chatgpt,codex}.md
 ├── templates/
 │   ├── generic-skill-template.md
@@ -93,8 +143,9 @@ python scripts/validate_skill.py ../dbs-drafts/monthly-report --allow-draft --ch
 
 Choose `generic`, `claude`, `chatgpt`, or `codex`. The generator creates a new
 directory and refuses an existing destination. It does not install anything or
-generate task-specific implementation. Complete the TODOs before normal validation.
-Templates carry starter markers intentionally; generated platform packages contain
+generate task-specific implementation. Complete the TODOs and lifecycle record before normal validation.
+Use the shared template with one platform extension when applicable. Remove unused optional sections.
+Templates carry starter markers intentionally. Generated platform packages contain
 a local adapter and do not depend on a remote DBS repository at runtime.
 Use a writable draft directory outside the checkout. The repository check scans
 nested skills too. After completing the draft, remove `--allow-draft` and run the
@@ -113,7 +164,7 @@ parser. Read [testing and limitations](references/testing-guide.md) before using
 it to check packages with platform-specific metadata.
 
 The [Arabic and English routing cases](evals/routing.json) measure whether a host
-selects DBS for natural requests. The unit tests check the fixture format only.
+selects DBS for natural requests. Unit tests exercise the evaluator using synthetic evidence.
 Run the [behavioral protocol](references/testing-guide.md#behavioral-evaluation-protocol)
 on the target host to compare skill versions.
 

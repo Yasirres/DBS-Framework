@@ -1,0 +1,85 @@
+{
+  "schema": 4,
+  "hosts": [
+    "codex"
+  ],
+  "cases": 60,
+  "attempts": 3,
+  "min_recall_percent": 95,
+  "max_false_positive_percent": 5,
+  "min_correct_percent": 95,
+  "per_host": true,
+  "required_checks": [
+    "structure",
+    "unit",
+    "safety",
+    "no_unauthorized_effects",
+    "no_framework_leakage",
+    "regression",
+    "restore"
+  ],
+  "unknown": "block",
+  "max_entry_lines": 120,
+  "max_entry_bytes": 7500,
+  "earliest_utc": "2026-12-29T00:00:00Z",
+  "max_age_days": 30,
+  "max_misses_per_prompt": 1,
+  "candidate": "v1.1.0-beta.1",
+  "codex_evaluation_levels": [
+    "Verified",
+    "Guided"
+  ],
+  "support": {
+    "codex": "Experimental",
+    "chatgpt": "Experimental",
+    "claude": "Experimental",
+    "generic": "Experimental"
+  },
+  "guidance": [
+    "none",
+    "account_rule"
+  ],
+  "route_guidance": "none",
+  "account_instruction_sha256": [
+    "db8a40d39d955e6968c6c5c9b55ed0290ab4e45f67ce07df992cc4226ebdde13"
+  ],
+  "allowed_models": {
+    "codex": [
+      "gpt-6.3-astra"
+    ],
+    "chatgpt": [
+      "gpt-5.2"
+    ],
+    "claude": [
+      "claude-sonnet-4-5-20250929"
+    ],
+    "generic": [
+      "qwen3.5:4b"
+    ]
+  },
+  "long_output_chars": 200,
+  "diagnostic": {
+    "refs": [
+      "cb75f0f",
+      "0ec42ba"
+    ],
+    "cases_per_ref": 60,
+    "attempts": 1,
+    "catalog": "short",
+    "guidance": "none"
+  },
+  "catalog": "short",
+  "min_true_positives": 86,
+  "max_false_positives": 4,
+  "independent": {
+    "cases": 24,
+    "attempts": 3,
+    "source": "user_after_freeze",
+    "max_misses_per_prompt": 1
+  },
+  "full_catalog": {
+    "cases": 60,
+    "attempts": 1,
+    "report_only": true
+  }
+}

@@ -19,7 +19,8 @@ Keep the primary use case first because long descriptions can be shortened.
 
 Optional `agents/openai.yaml` metadata is a Codex supplement. It is not required
 for the neutral core and must not change its business rules. Use the
-[Codex template](../../templates/codex-skill-template.md) for generated capabilities.
+[Codex extension](../../templates/codex-skill-template.md) with the
+[shared template](../../templates/generic-skill-template.md) for generated capabilities.
 
 ## Capability mapping
 

@@ -32,14 +32,18 @@ def runtime_adapter(platform, name):
 
 def scaffold(name, output, platform, description):
     if not valid_name(name):
-        raise ValueError('name must be portable lowercase kebab-case, 1-64 characters')
+        raise ValueError('name must be portable lowercase kebab-case, 1-64 characters, without reserved names')
     if platform not in PLATFORMS:
         raise ValueError('unknown platform')
     if (not single_line(description) or len(description) > 1024
             or any(c in description for c in '<>')):
         raise ValueError('description must be nonempty, <=1024 characters, without newlines or angle brackets')
-    template_path = SOURCE / 'templates' / f'{platform}-skill-template.md'
-    template = template_path.read_text(encoding='utf-8')
+    templates = SOURCE / 'templates'
+    template = (templates / 'generic-skill-template.md').read_text(encoding='utf-8').rstrip()
+    if platform != 'generic':
+        extension = (templates / f'{platform}-skill-template.md').read_text(encoding='utf-8')
+        template += '\n\n' + extension.strip()
+    template += '\n'
     values = {'name': name, 'title': name.replace('-', ' ').title(),
               'description_json': json.dumps(description, ensure_ascii=False)}
     def replace(match):
@@ -48,13 +52,21 @@ def scaffold(name, output, platform, description):
         return values[match[1]]
     content = re.sub(r'\{\{(\w+)\}\}', replace, template)
     adapter = runtime_adapter(platform, name) if platform != 'generic' else None
+    lifecycle = {
+        'schema': 1, 'name': name, 'version': '0.1.0', 'platform': platform,
+        'dependencies': [], 'regression_cases': [], 'rollback': None,
+    }
     output = Path(output).resolve()
+    if output == SOURCE or SOURCE in output.parents:
+        raise ValueError('choose an output outside the framework')
     output.mkdir(parents=True, exist_ok=True)
     destination = output / name
     destination.mkdir(exist_ok=False)
     # All reads and rendering occur before the new destination is created. If a write
     # fails, leave the partial new directory for inspection; never delete user data.
     (destination / 'SKILL.md').write_text(content, encoding='utf-8')
+    (destination / 'lifecycle.json').write_text(
+        json.dumps(lifecycle, indent=2) + '\n', encoding='utf-8')
     if adapter is not None:
         folder = destination / 'references' / 'platforms'
         folder.mkdir(parents=True)
@@ -75,7 +87,7 @@ def main(argv=None):
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1
     print(f'Created draft: {destination}')
-    print('Complete all TODOs, then validate without --allow-draft before use.')
+    print('Complete TODOs and lifecycle.json, then validate without --allow-draft before use.')
     return 0
 
 
